@@ -1,0 +1,31 @@
+# Overlay for 100% free automatic HTTPS via Caddy + Let's Encrypt
+# Usage:
+#   Set APP_DOMAIN=your-subdomain.duckdns.org, COOKIE_SECURE=true, and
+#   CORS_ALLOWED_ORIGINS=https://your-subdomain.duckdns.org in .env.prod, then run:
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml -f docker-compose.https.yml up -d --build
+
+services:
+  client:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: pg-crm-caddy
+    restart: unless-stopped
+    depends_on:
+      client:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.prod (e.g. awaaspg.duckdns.org)}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - pg_crm_caddy_data:/data
+      - pg_crm_caddy_config:/config
+    mem_limit: 64m
+
+volumes:
+  pg_crm_caddy_data:
+  pg_crm_caddy_config:

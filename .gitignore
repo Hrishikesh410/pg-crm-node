@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!.env.prod.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.crt
+*.cert
+id_rsa*
+id_ed25519*
+
+# Build artifacts & caches
+server/dist/
+client/dist/
+coverage/
+*.tsbuildinfo
+
+# Runtime uploads, backups & logs
+server/uploads/
+uploads/
+backups/
+*.sql.gz
+*.log
+npm-debug.log*
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

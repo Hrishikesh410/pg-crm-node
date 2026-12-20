@@ -1,0 +1,120 @@
+/* ==========================================================================
+   White-Label Design Tokens (Default Preset: Awaas Logo Coral & Ocean Teal)
+   Modify these CSS variables (or override via AppConfig / window.__APP_CONFIG__)
+   to re-brand the entire application without touching component code.
+   ========================================================================== */
+
+:root {
+  /* Brand Primary Palette (Logo Coral-Terracotta, WCAG 2.2 AA contrast on primary actions) */
+  --brand-default: #F1886F;
+  --brand-50: #FEF6F4;
+  --brand-100: #FDEAE5;
+  --brand-200: #FAD2C7;
+  --brand-300: #F5AF9D;
+  --brand-400: #E87A60;
+  --brand-500: #C24D33;
+  --brand-600: #A33D26;
+  --brand-700: #87311E;
+  --brand-800: #6E2718;
+  --brand-900: #561E13;
+  --brand-950: #36120B;
+
+  /* Space-separated RGB triplets for Tailwind alpha-channel support */
+  --color-brand-50: 254 246 244;
+  --color-brand-100: 253 234 229;
+  --color-brand-200: 250 210 199;
+  --color-brand-300: 245 175 157;
+  --color-brand-400: 232 122 96;
+  --color-brand-500: 194 77 51;
+  --color-brand-600: 163 61 38;
+  --color-brand-700: 135 49 30;
+  --color-brand-800: 110 39 24;
+  --color-brand-900: 86 30 19;
+  --color-brand-950: 54 18 11;
+
+  /* Secondary Ocean Teal Palette (Logo Wordmark #1E8393 & House #7CAEB2) */
+  --teal-50: #F0F8F9;
+  --teal-100: #DCEFF2;
+  --teal-200: #B4DCE2;
+  --teal-300: #7CAEB2;
+  --teal-400: #579EA8;
+  --teal-500: #1E8393;
+  --teal-600: #176A78;
+  --teal-700: #14535E;
+  --teal-800: #0F3941;
+
+  --color-teal-50: 240 248 249;
+  --color-teal-100: 220 239 242;
+  --color-teal-200: 180 220 226;
+  --color-teal-300: 124 174 178;
+  --color-teal-400: 87 158 168;
+  --color-teal-500: 30 131 147;
+  --color-teal-600: 23 106 120;
+  --color-teal-700: 20 83 94;
+  --color-teal-800: 15 57 65;
+
+  /* Backward-compatible secondary aliases */
+  --sage-50: var(--teal-50);
+  --sage-100: var(--teal-100);
+  --sage-200: var(--teal-200);
+  --sage-500: var(--teal-500);
+  --sage-600: var(--teal-600);
+  --sage-700: var(--teal-700);
+  --sage-800: var(--teal-800);
+  --color-sage-50: var(--color-teal-50);
+  --color-sage-100: var(--color-teal-100);
+  --color-sage-200: var(--color-teal-200);
+  --color-sage-500: var(--color-teal-500);
+  --color-sage-600: var(--color-teal-600);
+  --color-sage-700: var(--color-teal-700);
+  --color-sage-800: var(--color-teal-800);
+
+  /* Background & Surfaces */
+  --color-background: #FAF7F2;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F2F6F7;
+  --color-border: #E2E8E9;
+  --color-scrollbar: #C9D5D7;
+  --color-scrollbar-hover: #9BB0B4;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-serif: "Playfair Display", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Semantic Actions */
+  --color-success: #059669;
+  --color-warning: #D97706;
+  --color-danger: #E11D48;
+
+  /* Component Tokens */
+  --color-sidebar: var(--teal-50);
+  --color-sidebar-hover: var(--teal-100);
+  --color-sidebar-border: #D7E7EA;
+  --color-sidebar-title: var(--teal-600);
+  --color-sidebar-text: #16444D;
+  --color-sidebar-muted: #3F636B;
+  --color-primary: var(--brand-500);
+  --color-primary-hover: var(--brand-600);
+  --color-secondary: var(--teal-500);
+  --color-accent: var(--teal-800);
+
+  /* Radii */
+  --radius-card: 16px;
+  --radius-button: 12px;
+}
+
+.dark {
+  --color-background: #0B191C;
+  --color-surface: #112428;
+  --color-surface-muted: #173036;
+  --color-border: #214047;
+  --color-scrollbar: #2B525B;
+  --color-scrollbar-hover: #3D707B;
+  --color-sidebar: #112428;
+  --color-sidebar-hover: #1A353B;
+  --color-sidebar-border: #214047;
+  --color-sidebar-title: #E8F4F6;
+  --color-sidebar-text: #D7EAEF;
+  --color-sidebar-muted: #8BB2BA;
+}
