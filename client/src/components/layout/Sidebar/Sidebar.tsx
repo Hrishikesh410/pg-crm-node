@@ -8,8 +8,9 @@ import {
   Sun,
   LogOut,
   KeyRound,
+  Palette,
 } from 'lucide-react';
-import { useAppConfig, useAuth, useTheme } from '@/contexts';
+import { useAppConfig, useAuth, useBranding, useTheme } from '@/contexts';
 import type { NavItemConfig } from '@/config';
 import { BrandLogo } from '@/components/shared';
 import { Button } from '@/components/ui';
@@ -23,6 +24,7 @@ export interface SidebarProps {
 export function Sidebar({ mainNavItems, moreNavItems, onOpenChangePassword }: SidebarProps) {
   const { config } = useAppConfig();
   const { user, logout } = useAuth();
+  const { canManageBranding } = useBranding();
   const { dark, toggle } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -87,6 +89,18 @@ export function Sidebar({ mainNavItems, moreNavItems, onOpenChangePassword }: Si
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {canManageBranding && (
+          <div className="pt-2">
+            <div className="px-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-sidebar-muted)]">
+              Settings
+            </div>
+            <NavLink to="/settings/branding" className={linkClass}>
+              <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">Branding</span>
+            </NavLink>
           </div>
         )}
       </nav>

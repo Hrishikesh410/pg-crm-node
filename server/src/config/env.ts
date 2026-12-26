@@ -56,6 +56,7 @@ function parseDbConfig() {
 }
 
 const rawUploadsDir = process.env.APP_UPLOADS_DIR || './server/uploads/resident-docs';
+const rawBrandingUploadsDir = process.env.BRANDING_UPLOADS_DIR || './server/uploads/branding-logos';
 
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -76,5 +77,8 @@ export const env = {
   ownerPassword: process.env.OWNER_PASSWORD || 'PgCrm@2026',
   ownerName: process.env.OWNER_NAME || 'Property Owner',
   uploadsDir: path.isAbsolute(rawUploadsDir) ? rawUploadsDir : path.resolve(repoRoot, rawUploadsDir),
+  brandingUploadsDir: path.isAbsolute(rawBrandingUploadsDir)
+    ? rawBrandingUploadsDir
+    : path.resolve(repoRoot, rawBrandingUploadsDir),
   db: parseDbConfig(),
 };

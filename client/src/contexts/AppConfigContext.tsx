@@ -12,12 +12,14 @@ import { applyThemeToDocument } from '@/themes';
 interface AppConfigContextValue {
   config: AppConfig;
   updateConfig: (overrides: DeepPartial<AppConfig>) => void;
+  resetConfig: () => void;
   isFeatureEnabled: (feature: FeatureFlagKey) => boolean;
 }
 
 const AppConfigContext = createContext<AppConfigContextValue>({
   config: initialResolvedConfig,
   updateConfig: () => {},
+  resetConfig: () => {},
   isFeatureEnabled: (feature) => checkFeatureEnabled(initialResolvedConfig.features, feature),
 });
 
@@ -28,9 +30,13 @@ export function AppConfigProvider({
   children: React.ReactNode;
   initialConfig?: DeepPartial<AppConfig>;
 }) {
-  const [config, setConfig] = useState<AppConfig>(() =>
-    initialConfig ? mergeAppConfig(initialResolvedConfig, initialConfig) : initialResolvedConfig
+  const baseConfig = useMemo(
+    () =>
+      initialConfig ? mergeAppConfig(initialResolvedConfig, initialConfig) : initialResolvedConfig,
+    [initialConfig]
   );
+
+  const [config, setConfig] = useState<AppConfig>(baseConfig);
 
   useEffect(() => {
     applyThemeToDocument(config.branding);
@@ -45,14 +51,18 @@ export function AppConfigProvider({
     setConfig((prev) => mergeAppConfig(prev, overrides));
   }, []);
 
+  const resetConfig = useCallback(() => {
+    setConfig(baseConfig);
+  }, [baseConfig]);
+
   const isFeatureEnabled = useCallback(
     (feature: FeatureFlagKey) => checkFeatureEnabled(config.features, feature),
     [config.features]
   );
 
   const value = useMemo(
-    () => ({ config, updateConfig, isFeatureEnabled }),
-    [config, updateConfig, isFeatureEnabled]
+    () => ({ config, updateConfig, resetConfig, isFeatureEnabled }),
+    [config, updateConfig, resetConfig, isFeatureEnabled]
   );
 
   return <AppConfigContext.Provider value={value}>{children}</AppConfigContext.Provider>;

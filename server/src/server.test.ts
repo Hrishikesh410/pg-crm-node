@@ -6,6 +6,13 @@ import { computeRecalculatedInvoice } from './services/invoiceService.js';
 import { previewCsvImport } from './services/propertyService.js';
 import { LoginRateLimiter } from './middleware/loginRateLimiter.js';
 import { InvoiceStatus } from './models/enums.js';
+import {
+  sanitizeBrandName,
+  validateHexColor,
+  sanitizeSvgBuffer,
+  sanitizeThemeConfiguration,
+} from './services/brandingService.js';
+import { isBrandingAdmin, resolveTenantId } from './middleware/security.js';
 
 describe('PG CRM Node Server — Core Business Rules & Security', () => {
   describe('MoneyUtils parity', () => {
@@ -178,6 +185,70 @@ describe('PG CRM Node Server — Core Business Rules & Security', () => {
       expect(res.body.code).toBe('VALIDATION_ERROR');
       expect(res.body.errors).toBeDefined();
       expect(res.body.errors.email).toBeDefined();
+    });
+
+    it('protects /api/branding endpoints against unauthenticated access and missing CSRF', async () => {
+      const getRes = await request(app).get('/api/branding');
+      expect(getRes.status).toBe(401);
+      expect(getRes.body.code).toBe('UNAUTHORIZED');
+
+      const putRes = await request(app).put('/api/branding').send({ brandName: 'Spoofed' });
+      expect(putRes.status).toBe(403);
+      expect(putRes.body.code).toBe('FORBIDDEN');
+    });
+  });
+
+  describe('Multi-tenant branding validation, sanitization & RBAC', () => {
+    it('sanitizes brand names and rejects too-short or invalid names', () => {
+      expect(sanitizeBrandName('   Skyline   Coliving <script>  ')).toBe('Skyline Coliving script');
+      expect(() => sanitizeBrandName(' A ')).toThrow(/between 2 and 80/i);
+      expect(() => sanitizeBrandName('X'.repeat(81))).toThrow(/between 2 and 80/i);
+    });
+
+    it('validates strict 6-digit hex colors and rejects CSS injection', () => {
+      expect(validateHexColor('#2563eb', 'primaryColor')).toBe('#2563EB');
+      expect(() => validateHexColor('red; background:url(x)', 'primaryColor')).toThrow(/hex color/i);
+      expect(() => validateHexColor('#FFF', 'primaryColor')).toThrow(/hex color/i);
+    });
+
+    it('allows clean SVG logos and rejects malicious SVGs with scripts or event handlers', () => {
+      const cleanSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>');
+      expect(sanitizeSvgBuffer(cleanSvg).toString('utf-8')).toContain('<svg');
+
+      const scriptSvg = Buffer.from('<svg><script>alert(1)</script></svg>');
+      expect(() => sanitizeSvgBuffer(scriptSvg)).toThrow(/disallowed scripts/i);
+
+      const onloadSvg = Buffer.from('<svg onload="alert(1)"><rect width="10" height="10"/></svg>');
+      expect(() => sanitizeSvgBuffer(onloadSvg)).toThrow(/disallowed scripts/i);
+
+      const externalHrefSvg = Buffer.from('<svg><image href="https://evil.test/x.png"/></svg>');
+      expect(() => sanitizeSvgBuffer(externalHrefSvg)).toThrow(/disallowed scripts/i);
+    });
+
+    it('strips unknown or unsafe keys from themeConfiguration JSON', () => {
+      const sanitized = sanitizeThemeConfiguration({
+        extractedColors: ['#2563eb', 'not-a-color', '#0f766e'],
+        primaryHoverColor: '#1d4ed8',
+        customCss: 'body { display: none; }',
+      });
+      expect(sanitized).toEqual({
+        extractedColors: ['#2563EB', '#0F766E'],
+        primaryHoverColor: '#1D4ED8',
+      });
+    });
+
+    it('resolves tenant ownership and enforces ADMIN/OWNER branding permissions', () => {
+      const admin = { id: 10, tenant_id: 10, name: 'Owner', email: 'o@pg.in', password_hash: '', phone: null, active: true, role: 'ADMIN' };
+      const legacyOwner = { id: 4, tenant_id: null, name: 'Legacy', email: 'l@pg.in', password_hash: '', phone: null, active: true };
+      const warden = { id: 11, tenant_id: 10, name: 'Warden', email: 'w@pg.in', password_hash: '', phone: null, active: true, role: 'WARDEN' };
+
+      expect(resolveTenantId(admin)).toBe(10);
+      expect(resolveTenantId(legacyOwner)).toBe(4);
+      expect(resolveTenantId(warden)).toBe(10);
+
+      expect(isBrandingAdmin(admin)).toBe(true);
+      expect(isBrandingAdmin(legacyOwner)).toBe(true);
+      expect(isBrandingAdmin(warden)).toBe(false);
     });
   });
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
-import { KeyRound, X } from 'lucide-react';
-import { useAppConfig, useAuth, useTheme } from '@/contexts';
+import { KeyRound, Palette, X } from 'lucide-react';
+import { useAppConfig, useAuth, useBranding, useTheme } from '@/contexts';
 import type { NavItemConfig } from '@/config';
 import { Button } from '@/components/ui';
 
@@ -22,6 +22,7 @@ export function MobileDrawer({
 }: MobileDrawerProps) {
   const { config } = useAppConfig();
   const { logout } = useAuth();
+  const { canManageBranding } = useBranding();
   const { dark, toggle } = useTheme();
 
   const onCloseRef = useRef(onClose);
@@ -104,6 +105,17 @@ export function MobileDrawer({
                   <span className="truncate">{item.label}</span>
                 </NavLink>
               ))}
+            </>
+          )}
+          {canManageBranding && (
+            <>
+              <div className="px-3.5 pb-1.5 pt-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-sidebar-muted)]">
+                Settings
+              </div>
+              <NavLink to="/settings/branding" onClick={onClose} className={linkClass}>
+                <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">Branding</span>
+              </NavLink>
             </>
           )}
         </nav>

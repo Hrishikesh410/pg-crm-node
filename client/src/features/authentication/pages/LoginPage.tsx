@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
-import { Lock } from 'lucide-react';
+import { Lock, UserPlus } from 'lucide-react';
 import { useAuth, useAppConfig } from '@/contexts';
 import { getErrorMessage } from '@/services/api';
 import { Banner, Button, Card, Input } from '@/components/ui';
@@ -14,12 +14,25 @@ const loginSchema = z.object({
   password: z.string().min(4, 'Password is required'),
 });
 
+const registerSchema = z.object({
+  name: z.string().trim().min(2, 'Enter your full name'),
+  organizationName: z.string().trim().max(80).optional(),
+  email: z.string().email('Enter a valid email address'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .regex(/[a-zA-Z]/, 'Password must contain a letter')
+    .regex(/\d/, 'Password must contain a number'),
+});
+
 type LoginForm = z.infer<typeof loginSchema>;
+type RegisterForm = z.infer<typeof registerSchema>;
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, register: registerAccount } = useAuth();
   const { config } = useAppConfig();
   const navigate = useNavigate();
+  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [error, setError] = useState<string | null>(null);
   const [fullLogoFailed, setFullLogoFailed] = useState(false);
 
@@ -32,11 +45,43 @@ export function LoginPage() {
     defaultValues: { email: config.auth.defaultEmail, password: '' },
   });
 
+  const {
+    register: registerField,
+    handleSubmit: handleRegisterSubmit,
+    formState: { errors: regErrors, isSubmitting: isRegistering },
+  } = useForm<RegisterForm>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: { name: '', organizationName: '', email: '', password: '' },
+  });
+
   const onSubmit = async (values: LoginForm) => {
     setError(null);
     try {
-      await login(values.email, values.password);
-      navigate('/', { replace: true });
+      const loggedIn = await login(values.email, values.password);
+      if (loggedIn?.canManageBranding && loggedIn?.branding?.needsOnboarding) {
+        navigate('/onboarding/branding', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
+    } catch (e) {
+      setError(getErrorMessage(e));
+    }
+  };
+
+  const onRegister = async (values: RegisterForm) => {
+    setError(null);
+    try {
+      const created = await registerAccount({
+        name: values.name,
+        email: values.email,
+        password: values.password,
+        organizationName: values.organizationName || undefined,
+      });
+      if (created?.canManageBranding && created?.branding?.needsOnboarding) {
+        navigate('/onboarding/branding', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
     } catch (e) {
       setError(getErrorMessage(e));
     }
@@ -76,35 +121,114 @@ export function LoginPage() {
 
         {error && <Banner type="error" message={error} onClose={() => setError(null)} />}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <Input
-            label="Owner Email"
-            type="email"
-            autoComplete="email"
-            placeholder={config.auth.emailPlaceholder}
-            error={errors.email?.message}
-            {...register('email')}
-          />
+        {mode === 'login' ? (
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <Input
+              label="Owner Email"
+              type="email"
+              autoComplete="email"
+              placeholder={config.auth.emailPlaceholder}
+              error={errors.email?.message}
+              {...register('email')}
+            />
 
-          <Input
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            error={errors.password?.message}
-            {...register('password')}
-          />
+            <Input
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              error={errors.password?.message}
+              {...register('password')}
+            />
 
-          <Button
-            type="submit"
-            fullWidth
-            size="lg"
-            loading={isSubmitting}
-            leftIcon={<Lock className="h-4 w-4" />}
-          >
-            {isSubmitting ? 'Signing in...' : 'Sign In'}
-          </Button>
-        </form>
+            <Button
+              type="submit"
+              fullWidth
+              size="lg"
+              loading={isSubmitting}
+              leftIcon={<Lock className="h-4 w-4" />}
+            >
+              {isSubmitting ? 'Signing in...' : 'Sign In'}
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={handleRegisterSubmit(onRegister)} className="space-y-4">
+            <Input
+              label="Full Name"
+              autoComplete="name"
+              placeholder="e.g. Rajesh Sharma"
+              error={regErrors.name?.message}
+              {...registerField('name')}
+            />
+
+            <Input
+              label="PG / Organization Name (optional)"
+              placeholder="e.g. Skyline Coliving"
+              error={regErrors.organizationName?.message}
+              {...registerField('organizationName')}
+            />
+
+            <Input
+              label="Work Email"
+              type="email"
+              autoComplete="email"
+              placeholder={config.auth.emailPlaceholder}
+              error={regErrors.email?.message}
+              {...registerField('email')}
+            />
+
+            <Input
+              label="Password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Min 8 characters with letters & numbers"
+              error={regErrors.password?.message}
+              {...registerField('password')}
+            />
+
+            <Button
+              type="submit"
+              fullWidth
+              size="lg"
+              loading={isRegistering}
+              leftIcon={<UserPlus className="h-4 w-4" />}
+            >
+              {isRegistering ? 'Creating workspace...' : 'Create PG Workspace'}
+            </Button>
+          </form>
+        )}
+
+        <div className="mt-5 text-center text-xs text-slate-600 dark:text-slate-400">
+          {mode === 'login' ? (
+            <>
+              New PG organization?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setMode('register');
+                }}
+                className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
+              >
+                Create an account
+              </button>
+            </>
+          ) : (
+            <>
+              Already have an account?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setMode('login');
+                }}
+                className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
+              >
+                Sign in
+              </button>
+            </>
+          )}
+        </div>
 
         {config.auth.demoCredentialsHint && (
           <div className="mt-6 rounded-button bg-surface-muted p-3 text-center text-xs text-slate-600 dark:text-slate-400">

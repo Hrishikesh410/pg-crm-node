@@ -1,7 +1,7 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AppConfig, DeepPartial } from '@/config';
-import { AppConfigProvider, AuthProvider, ThemeProvider } from '@/contexts';
+import { AppConfigProvider, AuthProvider, BrandingProvider, ThemeProvider } from '@/contexts';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,7 +19,9 @@ export function AppProviders({ children, initialConfig }: AppProvidersProps) {
     <AppConfigProvider initialConfig={initialConfig}>
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <BrandingProvider>{children}</BrandingProvider>
+          </AuthProvider>
         </QueryClientProvider>
       </ThemeProvider>
     </AppConfigProvider>

@@ -3,8 +3,15 @@ export const API_ENDPOINTS = {
     csrf: '/auth/csrf',
     me: '/auth/me',
     login: '/auth/login',
+    register: '/auth/register',
     logout: '/auth/logout',
     changePassword: '/auth/change-password',
+    team: '/auth/team',
+  },
+  branding: {
+    root: '/branding',
+    logo: '/branding/logo',
+    reset: '/branding/reset',
   },
   dashboard: {
     metrics: '/dashboard',

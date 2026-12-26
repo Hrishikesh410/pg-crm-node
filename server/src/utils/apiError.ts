@@ -27,6 +27,10 @@ export class ApiError extends Error {
     return new ApiError(401, 'UNAUTHORIZED', message);
   }
 
+  static forbidden(message: string): ApiError {
+    return new ApiError(403, 'FORBIDDEN', message);
+  }
+
   static tooManyRequests(message: string): ApiError {
     return new ApiError(429, 'TOO_MANY_REQUESTS', message);
   }

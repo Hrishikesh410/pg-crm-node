@@ -1,10 +1,23 @@
 import { apiClient, API_ENDPOINTS, ensureCsrfToken } from '@/services/api';
+import type { TenantBranding } from '@/features/branding/types';
 
 export interface OwnerUser {
   id: number;
+  tenantId: number;
   name: string;
   email: string;
+  phone?: string | null;
+  role: string;
+  canManageBranding: boolean;
+  branding?: TenantBranding;
+}
+
+export interface RegisterPayload {
+  name: string;
+  email: string;
+  password: string;
   phone?: string;
+  organizationName?: string;
 }
 
 export const authService = {
@@ -20,6 +33,13 @@ export const authService = {
       email,
       password,
     });
+    await ensureCsrfToken();
+    return data;
+  },
+
+  async register(payload: RegisterPayload): Promise<OwnerUser> {
+    await ensureCsrfToken();
+    const { data } = await apiClient.post<OwnerUser>(API_ENDPOINTS.auth.register, payload);
     await ensureCsrfToken();
     return data;
   },

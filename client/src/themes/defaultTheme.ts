@@ -15,10 +15,24 @@ export interface ThemeBrandingConfig {
   surfaceColor: string;
   /** Default border color (--color-border) */
   borderColor: string;
+  /** Primary body text color (--brand-text) */
+  textColor?: string;
+  /** Muted secondary text color (--brand-muted) */
+  mutedColor?: string;
   /** Sidebar background (--color-sidebar) */
   sidebarColor: string;
   /** Sidebar item hover background (--color-sidebar-hover) */
   sidebarHoverColor: string;
+  /** Sidebar text color (--color-sidebar-text) */
+  sidebarTextColor?: string;
+  /** Sidebar title color (--color-sidebar-title) */
+  sidebarTitleColor?: string;
+  /** Sidebar border color (--color-sidebar-border) */
+  sidebarBorderColor?: string;
+  /** Sidebar muted text color (--color-sidebar-muted) */
+  sidebarMutedColor?: string;
+  /** Muted surface background (--color-surface-muted) */
+  surfaceMutedColor?: string;
   /** Semantic status colors */
   successColor: string;
   warningColor: string;
@@ -226,6 +240,81 @@ export function applyThemeToDocument(branding: ThemeBrandingConfig): void {
     root.style.setProperty('--color-sidebar-hover', branding.sidebarHoverColor);
   } else {
     root.style.removeProperty('--color-sidebar-hover');
+  }
+  if (branding.textColor) {
+    root.style.setProperty('--color-text', branding.textColor);
+  } else {
+    root.style.removeProperty('--color-text');
+  }
+  if (branding.mutedColor) {
+    root.style.setProperty('--color-muted', branding.mutedColor);
+  } else {
+    root.style.removeProperty('--color-muted');
+  }
+  if (branding.sidebarTextColor) {
+    root.style.setProperty('--color-sidebar-text', branding.sidebarTextColor);
+  } else {
+    root.style.removeProperty('--color-sidebar-text');
+  }
+  if (branding.sidebarTitleColor) {
+    root.style.setProperty('--color-sidebar-title', branding.sidebarTitleColor);
+  } else {
+    root.style.removeProperty('--color-sidebar-title');
+  }
+  if (branding.sidebarBorderColor) {
+    root.style.setProperty('--color-sidebar-border', branding.sidebarBorderColor);
+  } else {
+    root.style.removeProperty('--color-sidebar-border');
+  }
+  if (branding.sidebarMutedColor) {
+    root.style.setProperty('--color-sidebar-muted', branding.sidebarMutedColor);
+  } else {
+    root.style.removeProperty('--color-sidebar-muted');
+  }
+  if (branding.surfaceMutedColor) {
+    root.style.setProperty('--color-surface-muted', branding.surfaceMutedColor);
+  } else {
+    root.style.removeProperty('--color-surface-muted');
+  }
+
+  // Keep standardized --brand-* CSS variables explicitly synchronized
+  root.style.setProperty('--brand-primary', primary);
+  root.style.setProperty('--brand-secondary', branding.secondaryColor || defaultTheme.secondaryColor);
+  root.style.setProperty('--brand-accent', branding.accentColor || defaultTheme.accentColor);
+  if (branding.backgroundColor && branding.backgroundColor !== defaultTheme.backgroundColor) {
+    root.style.setProperty('--brand-background', branding.backgroundColor);
+  } else {
+    root.style.removeProperty('--brand-background');
+  }
+  if (branding.surfaceColor && branding.surfaceColor !== defaultTheme.surfaceColor) {
+    root.style.setProperty('--brand-surface', branding.surfaceColor);
+  } else {
+    root.style.removeProperty('--brand-surface');
+  }
+  if (branding.textColor) {
+    root.style.setProperty('--brand-text', branding.textColor);
+  } else {
+    root.style.removeProperty('--brand-text');
+  }
+  if (branding.mutedColor) {
+    root.style.setProperty('--brand-muted', branding.mutedColor);
+  } else {
+    root.style.removeProperty('--brand-muted');
+  }
+  if (branding.borderColor && branding.borderColor !== defaultTheme.borderColor) {
+    root.style.setProperty('--brand-border', branding.borderColor);
+  } else {
+    root.style.removeProperty('--brand-border');
+  }
+  if (branding.sidebarColor && branding.sidebarColor !== defaultTheme.sidebarColor) {
+    root.style.setProperty('--brand-sidebar-background', branding.sidebarColor);
+  } else {
+    root.style.removeProperty('--brand-sidebar-background');
+  }
+  if (branding.sidebarTextColor) {
+    root.style.setProperty('--brand-sidebar-text', branding.sidebarTextColor);
+  } else {
+    root.style.removeProperty('--brand-sidebar-text');
   }
 
   root.style.setProperty('--font-sans', branding.fontFamily || defaultTheme.fontFamily);

@@ -22,6 +22,7 @@ import { maintenanceRouter } from './routes/maintenanceRoutes.js';
 import { dashboardRouter } from './routes/dashboardRoutes.js';
 import { reportRouter } from './routes/reportRoutes.js';
 import { simpleOpsRouter } from './routes/simpleOpsRoutes.js';
+import { brandingRouter } from './routes/brandingRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -41,6 +42,7 @@ export function createApp() {
   app.use('/api', authRouter);
 
   // Authenticated API endpoints
+  app.use('/api/branding', requireAuth, brandingRouter);
   app.use('/api', requireAuth, propertyRouter);
   app.use('/api', requireAuth, simpleOpsRouter);
   app.use('/api/residents', requireAuth, residentRouter);

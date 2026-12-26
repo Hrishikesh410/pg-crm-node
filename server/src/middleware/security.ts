@@ -7,13 +7,17 @@ import { env } from '../config/env.js';
 import { queryOne } from '../db/pool.js';
 import { ApiError } from '../utils/apiError.js';
 
+export type UserRole = 'ADMIN' | 'OWNER' | 'MANAGER' | 'WARDEN' | 'STAFF';
+
 export interface OwnerRecord {
   id: number;
+  tenant_id?: number | null;
   name: string;
   email: string;
   password_hash: string;
   phone: string | null;
   active: number | boolean;
+  role?: UserRole | string;
 }
 
 declare module 'express-session' {
@@ -128,7 +132,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       return next(ApiError.unauthorized('Authentication required'));
     }
     const owner = await queryOne<OwnerRecord>(
-      'SELECT id, name, email, password_hash, phone, active FROM owners WHERE LOWER(email) = LOWER(?) AND active = TRUE',
+      'SELECT id, tenant_id, name, email, password_hash, phone, active, role FROM owners WHERE LOWER(email) = LOWER(?) AND active = TRUE',
       [email]
     );
     if (!owner) {
@@ -146,4 +150,25 @@ export function getOwner(req: Request): OwnerRecord {
     throw ApiError.unauthorized('Authentication required');
   }
   return req.currentOwner;
+}
+
+export function resolveTenantId(owner: OwnerRecord): number {
+  return Number(owner.tenant_id ?? owner.id);
+}
+
+export function getTenantId(req: Request): number {
+  return resolveTenantId(getOwner(req));
+}
+
+export function isBrandingAdmin(owner: OwnerRecord): boolean {
+  const role = (owner.role || 'ADMIN').toUpperCase();
+  return role === 'ADMIN' || role === 'OWNER';
+}
+
+export function requireBrandingAdmin(req: Request, _res: Response, next: NextFunction): void {
+  const owner = getOwner(req);
+  if (!isBrandingAdmin(owner)) {
+    return next(ApiError.forbidden('Only PG administrators can modify workspace branding.'));
+  }
+  next();
 }

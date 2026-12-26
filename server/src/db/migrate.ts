@@ -13,6 +13,7 @@ const MIGRATIONS = [
   { version: 'V2', file: 'V2__bookings_notice_and_reserved_beds.sql', checkTable: 'bookings' },
   { version: 'V3', file: 'V3__resident_documents_and_simple_ops.sql', checkTable: 'resident_documents' },
   { version: 'V4', file: 'V4__make_booking_bed_and_movein_optional.sql', checkNullableCol: { table: 'bookings', col: 'bed_id' } },
+  { version: 'V5', file: 'V5__tenant_branding_and_roles.sql', checkTable: 'tenant_branding' },
 ];
 
 async function tableExists(tableName: string): Promise<boolean> {

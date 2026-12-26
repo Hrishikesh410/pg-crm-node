@@ -37,11 +37,12 @@ export async function seedDatabase(): Promise<void> {
 
     const passwordHash = await bcrypt.hash(env.ownerPassword, 10);
     const ownerRes = await execute(
-      'INSERT INTO owners (name, email, password_hash, phone, active) VALUES (?, ?, ?, ?, TRUE)',
-      [env.ownerName, env.ownerEmail.toLowerCase(), passwordHash, '+91 98450 11223'],
+      'INSERT INTO owners (name, email, password_hash, phone, active, role) VALUES (?, ?, ?, ?, TRUE, ?)',
+      [env.ownerName, env.ownerEmail.toLowerCase(), passwordHash, '+91 98450 11223', 'ADMIN'],
       conn
     );
     const ownerId = ownerRes.insertId;
+    await execute('UPDATE owners SET tenant_id = ? WHERE id = ?', [ownerId, ownerId], conn);
     console.log(`[Seed] Created default owner: ${env.ownerEmail.toLowerCase()}`);
 
     if (!env.seedSampleData) return;

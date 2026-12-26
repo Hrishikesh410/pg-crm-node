@@ -18,7 +18,7 @@ export function MainLayout() {
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   useEffect(() => {
-    mainRef.current?.scrollTo({ top: 0 });
+    mainRef.current?.scrollTo?.({ top: 0 });
   }, [pathname]);
 
   const { mainNavItems, moreNavItems, mobileBottomItems } = useMemo(

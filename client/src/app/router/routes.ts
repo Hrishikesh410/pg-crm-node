@@ -35,6 +35,9 @@ const MaintenancePage = lazy(() =>
 const ReportsPage = lazy(() =>
   import('@/features/reports').then((m) => ({ default: m.ReportsPage }))
 );
+const BrandingSettingsPage = lazy(() =>
+  import('@/features/branding').then((m) => ({ default: m.BrandingSettingsPage }))
+);
 
 export interface AppRouteDefinition {
   path: string;
@@ -57,4 +60,5 @@ export const PROTECTED_ROUTES: AppRouteDefinition[] = [
   { path: '/expenses', feature: 'expenses', element: ExpensesPage },
   { path: '/maintenance', feature: 'maintenance', element: MaintenancePage },
   { path: '/reports', feature: 'reports', element: ReportsPage },
+  { path: '/settings/branding', feature: 'dashboard', element: BrandingSettingsPage },
 ];

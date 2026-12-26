@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { useAppConfig } from '@/contexts/AppConfigContext';
 
@@ -18,6 +18,10 @@ const SIZE_CLASSES = {
 export function BrandLogo({ size = 'md', variant = 'mark', decorative = false }: BrandLogoProps) {
   const { config } = useAppConfig();
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [config.logo]);
 
   const hasCustomLogo = Boolean(config.logo) && !imgFailed;
   const fallbackLetter = (config.logoMark || config.appName.charAt(0) || 'P').toUpperCase();

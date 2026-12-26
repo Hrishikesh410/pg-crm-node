@@ -1,15 +1,48 @@
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { execute, queryOne } from '../db/pool.js';
+import { execute, query, queryOne, withTransaction } from '../db/pool.js';
 import { loginRateLimiter } from '../middleware/loginRateLimiter.js';
-import { getOwner, type OwnerRecord } from '../middleware/security.js';
+import {
+  getOwner,
+  getTenantId,
+  isBrandingAdmin,
+  resolveTenantId,
+  type OwnerRecord,
+} from '../middleware/security.js';
+import {
+  getTenantBranding,
+  initializeTenantBrandingForNewOrg,
+  type TenantBrandingDto,
+} from '../services/brandingService.js';
 import { ApiError } from '../utils/apiError.js';
 import { validateBody } from '../utils/validate.js';
 
 const loginSchema = z.object({
   email: z.string().trim().min(1, 'Email is required').email('Invalid email format'),
   password: z.string().min(1, 'Password is required'),
+});
+
+const registerSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120),
+  email: z.string().trim().min(1, 'Email is required').email('Invalid email format').max(160),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(128, 'Password cannot exceed 128 characters'),
+  phone: z.string().trim().max(20).optional().nullable(),
+  organizationName: z.string().trim().max(80).optional().nullable(),
+});
+
+const createTeamMemberSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120),
+  email: z.string().trim().min(1, 'Email is required').email('Invalid email format').max(160),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(128, 'Password cannot exceed 128 characters'),
+  phone: z.string().trim().max(20).optional().nullable(),
+  role: z.enum(['STAFF', 'WARDEN', 'MANAGER', 'ADMIN']).default('WARDEN'),
 });
 
 const changePasswordSchema = z.object({
@@ -28,12 +61,18 @@ function extractClientIp(req: Request): string {
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
-function toOwnerDto(owner: OwnerRecord) {
+function toOwnerDto(owner: OwnerRecord, branding?: TenantBrandingDto) {
+  const tenantId = resolveTenantId(owner);
+  const role = (owner.role || 'ADMIN').toUpperCase();
   return {
     id: Number(owner.id),
+    tenantId,
     name: owner.name,
     email: owner.email,
     phone: owner.phone ?? null,
+    role,
+    canManageBranding: isBrandingAdmin(owner),
+    ...(branding ? { branding } : {}),
   };
 }
 
@@ -77,7 +116,7 @@ export async function login(req: Request, res: Response) {
   }
 
   const owner = await queryOne<OwnerRecord>(
-    'SELECT id, name, email, password_hash, phone, active FROM owners WHERE LOWER(email) = LOWER(?) AND active = TRUE',
+    'SELECT id, tenant_id, name, email, password_hash, phone, active, role FROM owners WHERE LOWER(email) = LOWER(?) AND active = TRUE',
     [normalizedEmail]
   );
 
@@ -90,8 +129,97 @@ export async function login(req: Request, res: Response) {
   loginRateLimiter.recordSuccess(clientIp, normalizedEmail);
 
   await establishOwnerSession(req, owner);
+  const branding = await getTenantBranding(resolveTenantId(owner));
 
-  res.json(toOwnerDto(owner));
+  res.json(toOwnerDto(owner, branding));
+}
+
+export async function register(req: Request, res: Response) {
+  const body = validateBody(registerSchema, req.body);
+  const normalizedEmail = body.email.trim().toLowerCase();
+
+  const hasLetter = /[a-zA-Z]/.test(body.password);
+  const hasDigit = /\d/.test(body.password);
+  if (!hasLetter || !hasDigit) {
+    throw ApiError.badRequest('Password must include at least one letter and one number.');
+  }
+
+  const existing = await queryOne<{ id: number }>(
+    'SELECT id FROM owners WHERE LOWER(email) = LOWER(?)',
+    [normalizedEmail]
+  );
+  if (existing) {
+    throw ApiError.conflict('An account with this email already exists.');
+  }
+
+  const passwordHash = await bcrypt.hash(body.password, 10);
+
+  const { owner, branding } = await withTransaction(async (conn) => {
+    const insertRes = await execute(
+      'INSERT INTO owners (name, email, password_hash, phone, active, role) VALUES (?, ?, ?, ?, TRUE, ?)',
+      [body.name.trim(), normalizedEmail, passwordHash, body.phone?.trim() || null, 'ADMIN'],
+      conn
+    );
+    const ownerId = Number(insertRes.insertId);
+    await execute('UPDATE owners SET tenant_id = ? WHERE id = ?', [ownerId, ownerId], conn);
+
+    const createdOwner: OwnerRecord = {
+      id: ownerId,
+      tenant_id: ownerId,
+      name: body.name.trim(),
+      email: normalizedEmail,
+      password_hash: passwordHash,
+      phone: body.phone?.trim() || null,
+      active: true,
+      role: 'ADMIN',
+    };
+
+    const createdBranding = await initializeTenantBrandingForNewOrg(
+      ownerId,
+      body.organizationName || undefined,
+      conn
+    );
+
+    return { owner: createdOwner, branding: createdBranding };
+  });
+
+  await establishOwnerSession(req, owner);
+  res.status(201).json(toOwnerDto(owner, branding));
+}
+
+export async function listTeamMembers(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
+  const rows = await query<OwnerRecord>(
+    'SELECT id, tenant_id, name, email, phone, active, role FROM owners WHERE tenant_id = ? ORDER BY id ASC',
+    [tenantId]
+  );
+  res.json(rows.map((r) => toOwnerDto(r)));
+}
+
+export async function createTeamMember(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
+  const body = validateBody(createTeamMemberSchema, req.body);
+  const normalizedEmail = body.email.trim().toLowerCase();
+
+  const existing = await queryOne<{ id: number }>(
+    'SELECT id FROM owners WHERE LOWER(email) = LOWER(?)',
+    [normalizedEmail]
+  );
+  if (existing) {
+    throw ApiError.conflict('A user with this email already exists.');
+  }
+
+  const passwordHash = await bcrypt.hash(body.password, 10);
+  const insertRes = await execute(
+    'INSERT INTO owners (tenant_id, name, email, password_hash, phone, active, role) VALUES (?, ?, ?, ?, ?, TRUE, ?)',
+    [tenantId, body.name.trim(), normalizedEmail, passwordHash, body.phone?.trim() || null, body.role]
+  );
+
+  const created = await queryOne<OwnerRecord>(
+    'SELECT id, tenant_id, name, email, password_hash, phone, active, role FROM owners WHERE id = ?',
+    [insertRes.insertId]
+  );
+  res.status(201).json(toOwnerDto(created!));
 }
 
 export async function changePassword(req: Request, res: Response) {
@@ -122,8 +250,10 @@ export async function changePassword(req: Request, res: Response) {
   res.json({ message: 'Password updated successfully.' });
 }
 
-export function me(req: Request, res: Response) {
-  res.json(toOwnerDto(getOwner(req)));
+export async function me(req: Request, res: Response) {
+  const owner = getOwner(req);
+  const branding = await getTenantBranding(resolveTenantId(owner));
+  res.json(toOwnerDto(owner, branding));
 }
 
 export async function logout(req: Request, res: Response) {

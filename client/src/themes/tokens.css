@@ -98,6 +98,20 @@
   --color-primary-hover: var(--brand-600);
   --color-secondary: var(--teal-500);
   --color-accent: var(--teal-800);
+  --color-text: #0F172A;
+  --color-muted: #64748B;
+
+  /* Standardized Tenant White-Label CSS Variables */
+  --brand-primary: var(--color-primary);
+  --brand-secondary: var(--color-secondary);
+  --brand-accent: var(--color-accent);
+  --brand-background: var(--color-background);
+  --brand-surface: var(--color-surface);
+  --brand-text: var(--color-text);
+  --brand-muted: var(--color-muted);
+  --brand-border: var(--color-border);
+  --brand-sidebar-background: var(--color-sidebar);
+  --brand-sidebar-text: var(--color-sidebar-text);
 
   /* Radii */
   --radius-card: 16px;
@@ -109,6 +123,8 @@
   --color-surface: #112428;
   --color-surface-muted: #173036;
   --color-border: #214047;
+  --color-text: #F1F5F9;
+  --color-muted: #94A3B8;
   --color-scrollbar: #2B525B;
   --color-scrollbar-hover: #3D707B;
   --color-sidebar: #112428;

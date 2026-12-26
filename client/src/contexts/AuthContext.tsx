@@ -1,12 +1,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { authService, type OwnerUser } from '@/features/authentication/services/authService';
+import {
+  authService,
+  type OwnerUser,
+  type RegisterPayload,
+} from '@/features/authentication/services/authService';
 
-export type { OwnerUser };
+export type { OwnerUser, RegisterPayload };
 
 interface AuthContextValue {
   user: OwnerUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<OwnerUser>;
+  register: (payload: RegisterPayload) => Promise<OwnerUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -35,6 +40,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string) => {
     const data = await authService.login(email, password);
     setUser(data);
+    return data;
+  };
+
+  const register = async (payload: RegisterPayload) => {
+    const data = await authService.register(payload);
+    setUser(data);
+    return data;
   };
 
   const logout = async () => {
@@ -46,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refresh }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh }}>
       {children}
     </AuthContext.Provider>
   );
