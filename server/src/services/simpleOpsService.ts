@@ -97,9 +97,9 @@ function matchesBucket(daysLate: number, bucket: string | null | undefined): boo
 }
 
 export async function getHomeSummary(ownerId: number) {
-  const unpaid = await getUnpaidList('ALL');
-  const empty = await getEmptyBeds();
-  const leaving = await getLeavingSoon();
+  const unpaid = await getUnpaidList(ownerId, 'ALL');
+  const empty = await getEmptyBeds(ownerId);
+  const leaving = await getLeavingSoon(ownerId);
 
   const resCountRow = await queryOne<{ cnt: number }>(
     'SELECT COUNT(*) AS cnt FROM residents WHERE owner_id = ?',
@@ -121,7 +121,7 @@ export async function getHomeSummary(ownerId: number) {
   };
 }
 
-export async function getUnpaidList(bucket: string) {
+export async function getUnpaidList(tenantId: number, bucket: string) {
   const today = todayDate();
   const unpaidRows = await query<{
     id: number;
@@ -140,9 +140,9 @@ export async function getUnpaidList(bucket: string) {
      FROM invoices i
      JOIN residents r ON i.resident_id = r.id
      JOIN properties p ON i.property_id = p.id
-     WHERE i.status <> ? AND i.balance_due > 0
+     WHERE p.owner_id = ? AND i.status <> ? AND i.balance_due > 0
      ORDER BY i.due_date ASC`,
-    [InvoiceStatus.VOID]
+    [tenantId, InvoiceStatus.VOID]
   );
 
   const byResident = new Map<number, typeof unpaidRows>();
@@ -198,7 +198,7 @@ export async function getUnpaidList(bucket: string) {
   };
 }
 
-export async function getEmptyBeds(asOf = todayDate()) {
+export async function getEmptyBeds(tenantId: number, asOf = todayDate()) {
   const availableBeds = await query<{
     bed_id: number;
     bed_label: string;
@@ -217,8 +217,8 @@ export async function getEmptyBeds(asOf = todayDate()) {
      JOIN rooms rm ON b.room_id = rm.id
      JOIN floors fl ON rm.floor_id = fl.id
      JOIN properties p ON fl.property_id = p.id
-     WHERE b.archived = FALSE AND b.status = ?`,
-    [BedStatus.AVAILABLE]
+     WHERE p.owner_id = ? AND b.archived = FALSE AND b.status = ?`,
+    [tenantId, BedStatus.AVAILABLE]
   );
 
   const lastMoveOuts = await query<{ bed_id: number; last_move_out: string }>(
@@ -273,7 +273,7 @@ export async function getEmptyBeds(asOf = todayDate()) {
   };
 }
 
-export async function getLeavingSoon(): Promise<LeavingSoonDto[]> {
+export async function getLeavingSoon(tenantId: number): Promise<LeavingSoonDto[]> {
   const today = todayDate();
   const stays = await query<{
     id: number;
@@ -293,9 +293,9 @@ export async function getLeavingSoon(): Promise<LeavingSoonDto[]> {
      JOIN rooms rm ON b.room_id = rm.id
      JOIN floors fl ON rm.floor_id = fl.id
      JOIN properties p ON fl.property_id = p.id
-     WHERE s.status = ? AND s.expected_move_out_date IS NOT NULL
+     WHERE p.owner_id = ? AND s.status = ? AND s.expected_move_out_date IS NOT NULL
      ORDER BY s.expected_move_out_date ASC`,
-    [StayStatus.ACTIVE]
+    [tenantId, StayStatus.ACTIVE]
   );
 
   const result: LeavingSoonDto[] = [];

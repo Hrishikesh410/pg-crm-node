@@ -7,9 +7,15 @@ import {
   type BookingCancelRefundMode,
   type PaymentMethod,
 } from '../models/enums.js';
-import { getOwner } from '../middleware/security.js';
+import { getOwner, getTenantId } from '../middleware/security.js';
 import * as bookingService from '../services/bookingService.js';
 import { ApiError } from '../utils/apiError.js';
+import {
+  assertBedOwnedByTenant,
+  assertBookingOwnedByTenant,
+  assertPropertyOwnedByTenant,
+  assertResidentOwnedByTenant,
+} from '../utils/tenantGuard.js';
 import {
   nonNegativeMoney,
   optionalDateStr,
@@ -74,10 +80,12 @@ const cancelSchema = z.object({
 });
 
 export async function list(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const propertyId = parseOptionalInt(req.query.propertyId);
+  if (propertyId !== null) await assertPropertyOwnedByTenant(tenantId, propertyId);
   const status = parseOptionalEnum(req.query.status, BOOKING_STATUS_VALUES);
   const q = parseOptionalString(req.query.q);
-  res.json(await bookingService.listBookings(propertyId, status, q));
+  res.json(await bookingService.listBookings(tenantId, propertyId, status, q));
 }
 
 export async function runExpiryCheck(_req: Request, res: Response) {
@@ -85,33 +93,51 @@ export async function runExpiryCheck(_req: Request, res: Response) {
 }
 
 export async function getById(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   res.json(await bookingService.getBooking(id));
 }
 
 export async function create(req: Request, res: Response) {
   const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const body = validateBody(createBookingSchema, req.body);
-  res.json(await bookingService.createBooking(owner.id, owner.name, body));
+  if (body.residentId !== null && body.residentId !== undefined) {
+    await assertResidentOwnedByTenant(tenantId, body.residentId);
+  }
+  if (body.bedId !== null && body.bedId !== undefined) {
+    await assertBedOwnedByTenant(tenantId, body.bedId);
+  }
+  res.json(await bookingService.createBooking(tenantId, owner.name, body));
 }
 
 export async function update(req: Request, res: Response) {
   const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   const body = validateBody(updateBookingSchema, req.body);
+  if (body.bedId !== null && body.bedId !== undefined) {
+    await assertBedOwnedByTenant(tenantId, body.bedId);
+  }
   res.json(await bookingService.updateBooking(id, owner.name, body));
 }
 
 export async function confirm(req: Request, res: Response) {
   const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   const body = req.body ? validateBody(remarksSchema, req.body) : {};
   res.json(await bookingService.confirmBooking(id, owner.name, body.remarks));
 }
 
 export async function reschedule(req: Request, res: Response) {
   const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   const body = validateBody(rescheduleSchema, req.body);
   res.json(
     await bookingService.rescheduleBooking(
@@ -126,20 +152,27 @@ export async function reschedule(req: Request, res: Response) {
 
 export async function extendHold(req: Request, res: Response) {
   const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   const body = validateBody(extendHoldSchema, req.body);
   res.json(await bookingService.extendHold(id, owner.name, body.holdUntilDate, body.remarks));
 }
 
 export async function changeBed(req: Request, res: Response) {
   const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   const body = validateBody(changeBedSchema, req.body);
+  await assertBedOwnedByTenant(tenantId, body.newBedId);
   res.json(await bookingService.changeBed(id, owner.name, body.newBedId, body.remarks));
 }
 
 export async function previewCancel(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   const mode = req.query.refundMode as BookingCancelRefundMode | undefined;
   if (!mode || !BOOKING_CANCEL_REFUND_MODE_VALUES.includes(mode)) {
     throw ApiError.badRequest('Valid refundMode is required (FULL, PARTIAL, FORFEIT).');
@@ -153,14 +186,18 @@ export async function previewCancel(req: Request, res: Response) {
 
 export async function cancel(req: Request, res: Response) {
   const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   const body = validateBody(cancelSchema, req.body);
   res.json(await bookingService.cancelBooking(id, owner.name, body));
 }
 
 export async function noShow(req: Request, res: Response) {
   const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertBookingOwnedByTenant(tenantId, id);
   const body = req.body ? validateBody(remarksSchema, req.body) : {};
   res.json(await bookingService.markNoShow(id, owner.name, body.remarks));
 }

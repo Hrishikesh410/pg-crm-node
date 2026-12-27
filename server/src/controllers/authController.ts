@@ -1,12 +1,14 @@
 import type { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import { env } from '../config/env.js';
 import { execute, query, queryOne, withTransaction } from '../db/pool.js';
 import { loginRateLimiter } from '../middleware/loginRateLimiter.js';
 import {
   getOwner,
   getTenantId,
   isBrandingAdmin,
+  isDemoUser,
   resolveTenantId,
   type OwnerRecord,
 } from '../middleware/security.js';
@@ -32,6 +34,7 @@ const registerSchema = z.object({
     .max(128, 'Password cannot exceed 128 characters'),
   phone: z.string().trim().max(20).optional().nullable(),
   organizationName: z.string().trim().max(80).optional().nullable(),
+  inviteCode: z.string().trim().max(64).optional().nullable(),
 });
 
 const createTeamMemberSchema = z.object({
@@ -72,6 +75,7 @@ function toOwnerDto(owner: OwnerRecord, branding?: TenantBrandingDto) {
     phone: owner.phone ?? null,
     role,
     canManageBranding: isBrandingAdmin(owner),
+    isDemoAccount: isDemoUser(owner),
     ...(branding ? { branding } : {}),
   };
 }
@@ -95,10 +99,22 @@ export function health(_req: Request, res: Response) {
   res.json({ status: 'UP', service: 'PG CRM' });
 }
 
+export async function healthDb(_req: Request, res: Response) {
+  await queryOne('SELECT 1 AS ok');
+  res.json({ status: 'UP', database: 'CONNECTED' });
+}
+
 export function csrf(req: Request, res: Response) {
   res.json({
     token: req.csrfTokenValue ?? '',
     headerName: 'X-XSRF-TOKEN',
+  });
+}
+
+export function authConfig(_req: Request, res: Response) {
+  res.json({
+    registrationEnabled: env.registrationEnabled,
+    inviteCodeRequired: Boolean(env.registrationInviteCode),
   });
 }
 
@@ -135,8 +151,24 @@ export async function login(req: Request, res: Response) {
 }
 
 export async function register(req: Request, res: Response) {
+  if (!env.registrationEnabled) {
+    throw ApiError.forbidden('Public registration is disabled on this server.');
+  }
+
+  const clientIp = extractClientIp(req);
   const body = validateBody(registerSchema, req.body);
   const normalizedEmail = body.email.trim().toLowerCase();
+
+  const retryAfter = loginRateLimiter.getRetryAfterSeconds(clientIp, `register:${normalizedEmail}`);
+  if (retryAfter > 0) {
+    res.setHeader('Retry-After', String(retryAfter));
+    throw ApiError.tooManyRequests('Too many registration attempts. Please try again later.');
+  }
+
+  if (env.registrationInviteCode && body.inviteCode?.trim() !== env.registrationInviteCode) {
+    loginRateLimiter.recordFailure(clientIp, `register:${normalizedEmail}`);
+    throw ApiError.forbidden('A valid invite code is required to register a new PG workspace.');
+  }
 
   const hasLetter = /[a-zA-Z]/.test(body.password);
   const hasDigit = /\d/.test(body.password);

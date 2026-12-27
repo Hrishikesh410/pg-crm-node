@@ -9,6 +9,7 @@ import React, {
   useState,
 } from 'react';
 import { defaultAppConfig } from '@/config';
+import { buildApiUrl } from '@/services/api';
 import { applyThemeToDocument, defaultTheme, type ThemeBrandingConfig } from '@/themes';
 import { useAppConfig } from './AppConfigContext';
 import { useAuth } from './AuthContext';
@@ -126,13 +127,18 @@ export function BrandingProvider({ children }: { children: React.ReactNode }) {
 
       const trimmedName = next.brandName?.trim() || defaultAppConfig.appName;
       const logoMark = trimmedName.charAt(0).toUpperCase() || defaultAppConfig.logoMark;
+      const resolvedLogoUrl = next.logoUrl
+        ? next.logoUrl.startsWith('/api/')
+          ? buildApiUrl(next.logoUrl.replace(/^\/api/, ''))
+          : next.logoUrl
+        : null;
 
       updateConfig({
         appName: trimmedName,
         shortName: trimmedName,
         companyName: trimmedName,
-        logo: next.logoUrl || (next.hasCustomBranding ? '' : defaultAppConfig.logo),
-        logoFull: next.logoUrl || (next.hasCustomBranding ? '' : defaultAppConfig.logoFull),
+        logo: resolvedLogoUrl || (next.hasCustomBranding ? '' : defaultAppConfig.logo),
+        logoFull: resolvedLogoUrl || (next.hasCustomBranding ? '' : defaultAppConfig.logoFull),
         logoMark,
         branding: themeBranding,
       });

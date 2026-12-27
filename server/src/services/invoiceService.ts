@@ -180,6 +180,7 @@ export async function getInvoiceDto(id: number, conn?: DbClient): Promise<Invoic
 }
 
 export async function listInvoices(
+  tenantId: number,
   propertyId: number | null,
   residentId: number | null,
   month: string | null,
@@ -188,17 +189,19 @@ export async function listInvoices(
   const normMonth = month && month.trim() ? month.trim() : null;
   const rows = await query<InvoiceDetailRow>(
     `${INVOICE_DETAIL_SELECT}
-     WHERE (? IS NULL OR p.id = ?)
+     WHERE p.owner_id = ?
+       AND (? IS NULL OR p.id = ?)
        AND (? IS NULL OR r.id = ?)
        AND (? IS NULL OR i.billing_month = ?)
        AND (? IS NULL OR i.status = ?)
      ORDER BY i.billing_month DESC, i.id DESC`,
-    [propertyId, propertyId, residentId, residentId, normMonth, normMonth, status, status]
+    [tenantId, propertyId, propertyId, residentId, residentId, normMonth, normMonth, status, status]
   );
   return Promise.all(rows.map((r) => toInvoiceDto(r)));
 }
 
 export async function previewMonthlyInvoices(
+  tenantId: number,
   billingMonth: string,
   propertyId: number | null
 ): Promise<InvoicePreviewItem[]> {
@@ -221,9 +224,9 @@ export async function previewMonthlyInvoices(
      JOIN rooms rm ON b.room_id = rm.id
      JOIN floors fl ON rm.floor_id = fl.id
      JOIN properties p ON fl.property_id = p.id
-     WHERE s.status = ? AND (? IS NULL OR p.id = ?)
+     WHERE p.owner_id = ? AND s.status = ? AND (? IS NULL OR p.id = ?)
      ORDER BY p.name ASC, fl.floor_number ASC, rm.room_number ASC, b.bed_label ASC`,
-    [StayStatus.ACTIVE, propertyId, propertyId]
+    [tenantId, StayStatus.ACTIVE, propertyId, propertyId]
   );
 
   const previews: InvoicePreviewItem[] = [];
@@ -253,6 +256,7 @@ export async function previewMonthlyInvoices(
 }
 
 export async function generateMonthlyInvoices(
+  tenantId: number,
   billingMonth: string,
   propertyId: number | null,
   draft: boolean
@@ -275,9 +279,9 @@ export async function generateMonthlyInvoices(
        JOIN rooms rm ON b.room_id = rm.id
        JOIN floors fl ON rm.floor_id = fl.id
        JOIN properties p ON fl.property_id = p.id
-       WHERE s.status = ? AND (? IS NULL OR p.id = ?)
+       WHERE p.owner_id = ? AND s.status = ? AND (? IS NULL OR p.id = ?)
        ORDER BY p.name ASC, fl.floor_number ASC, rm.room_number ASC, b.bed_label ASC`,
-      [StayStatus.ACTIVE, propertyId, propertyId],
+      [tenantId, StayStatus.ACTIVE, propertyId, propertyId],
       conn
     );
 

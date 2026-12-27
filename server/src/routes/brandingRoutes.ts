@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import * as brandingController from '../controllers/brandingController.js';
-import { requireBrandingAdmin } from '../middleware/security.js';
+import { blockDemoUser, requireBrandingAdmin } from '../middleware/security.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const brandingRouter = Router();
@@ -16,6 +16,7 @@ brandingRouter.put('/', requireBrandingAdmin, asyncHandler(brandingController.up
 brandingRouter.post(
   '/logo',
   requireBrandingAdmin,
+  blockDemoUser('Uploading brand logos'),
   logoUpload.single('logo'),
   asyncHandler(brandingController.uploadLogo)
 );

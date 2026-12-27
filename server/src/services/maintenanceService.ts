@@ -103,6 +103,7 @@ async function toTicketDto(t: TicketDetailRow, conn?: DbClient): Promise<TicketD
 }
 
 export async function listTickets(
+  tenantId: number,
   propertyId: number | null,
   roomId: number | null,
   priority: TicketPriority | null,
@@ -110,12 +111,13 @@ export async function listTickets(
 ): Promise<TicketDto[]> {
   const rows = await query<TicketDetailRow>(
     `${TICKET_DETAIL_SELECT}
-     WHERE (? IS NULL OR p.id = ?)
+     WHERE p.owner_id = ?
+       AND (? IS NULL OR p.id = ?)
        AND (? IS NULL OR r.id = ?)
        AND (? IS NULL OR t.priority = ?)
        AND (? IS NULL OR t.status = ?)
      ORDER BY t.created_at DESC`,
-    [propertyId, propertyId, roomId, roomId, priority, priority, status, status]
+    [tenantId, propertyId, propertyId, roomId, roomId, priority, priority, status, status]
   );
   return Promise.all(rows.map((r) => toTicketDto(r)));
 }

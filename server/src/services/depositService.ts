@@ -30,7 +30,10 @@ export interface DepositTxCmd {
   reason?: string | null;
 }
 
-export async function listDepositSummaries(propertyId: number | null): Promise<DepositSummaryDto[]> {
+export async function listDepositSummaries(
+  tenantId: number,
+  propertyId: number | null
+): Promise<DepositSummaryDto[]> {
   const stays = await query<{
     id: number;
     resident_id: number;
@@ -49,9 +52,9 @@ export async function listDepositSummaries(propertyId: number | null): Promise<D
      JOIN rooms rm ON b.room_id = rm.id
      JOIN floors fl ON rm.floor_id = fl.id
      JOIN properties p ON fl.property_id = p.id
-     WHERE (? IS NULL OR p.id = ?)
+     WHERE p.owner_id = ? AND (? IS NULL OR p.id = ?)
      ORDER BY s.move_in_date DESC`,
-    [propertyId, propertyId]
+    [tenantId, propertyId, propertyId]
   );
 
   const result: DepositSummaryDto[] = [];
@@ -92,15 +95,15 @@ interface DepositTxRow {
   reason: string | null;
 }
 
-export async function listTransactions(stayId: number | null) {
+export async function listTransactions(tenantId: number, stayId: number | null) {
   const order = stayId !== null ? 'ASC' : 'DESC';
   const rows = await query<DepositTxRow>(
     `SELECT dt.*, r.full_name AS resident_name
      FROM deposit_transactions dt
      JOIN residents r ON dt.resident_id = r.id
-     WHERE (? IS NULL OR dt.stay_id = ?)
+     WHERE r.owner_id = ? AND (? IS NULL OR dt.stay_id = ?)
      ORDER BY dt.transaction_date ${order}, dt.id ${order}`,
-    [stayId, stayId]
+    [tenantId, stayId, stayId]
   );
 
   return rows.map((tx) => ({

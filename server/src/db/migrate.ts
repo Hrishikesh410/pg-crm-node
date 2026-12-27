@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { execute, query, queryOne } from './pool.js';
+import { createMigrationConnection, execute, query, queryOne } from './pool.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDir = fs.existsSync(path.join(__dirname, 'migrations'))
@@ -63,7 +63,12 @@ export async function runMigrations(): Promise<void> {
     if (!alreadyInSchema) {
       const sqlPath = path.join(migrationsDir, m.file);
       const sql = fs.readFileSync(sqlPath, 'utf-8');
-      await execute(sql);
+      const migConn = await createMigrationConnection();
+      try {
+        await migConn.query(sql);
+      } finally {
+        await migConn.end();
+      }
       console.log(`[DB] Applied migration ${m.file}`);
     } else {
       console.log(`[DB] Baseline-recorded existing schema for ${m.file}`);

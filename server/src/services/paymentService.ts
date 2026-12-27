@@ -101,12 +101,15 @@ async function toPaymentDto(p: PaymentDetailRow, conn?: DbClient): Promise<Payme
   };
 }
 
-export async function listPayments(residentId: number | null): Promise<PaymentDto[]> {
+export async function listPayments(
+  tenantId: number,
+  residentId: number | null
+): Promise<PaymentDto[]> {
   const rows = await query<PaymentDetailRow>(
     `${PAYMENT_DETAIL_SELECT}
-     WHERE (? IS NULL OR p.resident_id = ?)
+     WHERE r.owner_id = ? AND (? IS NULL OR p.resident_id = ?)
      ORDER BY p.payment_date DESC, p.id DESC`,
-    [residentId, residentId]
+    [tenantId, residentId, residentId]
   );
   return Promise.all(rows.map((r) => toPaymentDto(r)));
 }

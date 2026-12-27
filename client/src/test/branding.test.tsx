@@ -54,7 +54,7 @@ function makeBranding(overrides: Partial<TenantBranding> = {}): TenantBranding {
   return {
     id: 1,
     tenantId: 101,
-    brandName: 'AWAAS',
+    brandName: 'PG CRM',
     logoUrl: null,
     themeMode: 'light',
     themePreset: 'default',

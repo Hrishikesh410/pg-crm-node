@@ -1,10 +1,15 @@
 import crypto from 'crypto';
-import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env.js';
 import { execute, queryOne, type DbClient } from '../db/pool.js';
 import { ApiError } from '../utils/apiError.js';
 import { normalizeTimestamp } from '../utils/date.js';
+import {
+  deleteStoredObject,
+  getStoredObject,
+  isStoredObjectPresentSync,
+  putStoredObject,
+} from './storageService.js';
 
 export const MAX_LOGO_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
 
@@ -101,7 +106,7 @@ interface TenantBrandingRow {
 }
 
 export const DEFAULT_BRANDING_VALUES = {
-  brandName: 'AWAAS',
+  brandName: 'PG CRM',
   themeMode: 'light' as ThemeMode,
   themePreset: 'default' as ThemePreset,
   primaryColor: '#C24D33',
@@ -266,7 +271,7 @@ function toDto(row: TenantBrandingRow): TenantBrandingDto {
   const completed = Boolean(row.onboarding_completed);
   const logoExists =
     Boolean(row.logo_url) &&
-    (!row.logo_storage_path || fs.existsSync(row.logo_storage_path));
+    (!row.logo_storage_path || isStoredObjectPresentSync(row.logo_storage_path));
 
   return {
     id: Number(row.id),
@@ -296,15 +301,8 @@ function toDto(row: TenantBrandingRow): TenantBrandingDto {
   };
 }
 
-function safeUnlink(filePath: string | null | undefined): void {
-  if (!filePath) return;
-  try {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
-  } catch {
-    // Best-effort cleanup
-  }
+async function safeUnlink(filePath: string | null | undefined): Promise<void> {
+  await deleteStoredObject(filePath);
 }
 
 export async function getTenantBranding(
@@ -464,11 +462,15 @@ export async function uploadTenantLogo(
     [tenantId]
   );
 
-  fs.mkdirSync(env.brandingUploadsDir, { recursive: true });
   const randomSuffix = crypto.randomBytes(6).toString('hex');
   const storedName = `tenant-${tenantId}-${Date.now()}-${randomSuffix}.${ext}`;
-  const targetPath = path.resolve(env.brandingUploadsDir, storedName);
-  fs.writeFileSync(targetPath, finalBuffer);
+  const objectKey = `tenants/${tenantId}/branding/${storedName}`;
+  const targetRef = await putStoredObject({
+    key: objectKey,
+    localBaseDir: env.brandingUploadsDir,
+    buffer: finalBuffer,
+    contentType,
+  });
 
   const logoUrl = `/api/branding/logo/${storedName}`;
   const originalName = (file.originalname || `logo.${ext}`).slice(0, 255);
@@ -478,10 +480,10 @@ export async function uploadTenantLogo(
       `UPDATE tenant_branding
        SET logo_url = ?, logo_storage_path = ?, logo_content_type = ?, logo_file_name = ?
        WHERE tenant_id = ?`,
-      [logoUrl, targetPath, contentType, originalName, tenantId]
+      [logoUrl, targetRef, contentType, originalName, tenantId]
     );
-    if (existing.logo_storage_path && existing.logo_storage_path !== targetPath) {
-      safeUnlink(existing.logo_storage_path);
+    if (existing.logo_storage_path && existing.logo_storage_path !== targetRef) {
+      await safeUnlink(existing.logo_storage_path);
     }
   } else {
     await execute(
@@ -495,7 +497,7 @@ export async function uploadTenantLogo(
         tenantId,
         DEFAULT_BRANDING_VALUES.brandName,
         logoUrl,
-        targetPath,
+        targetRef,
         contentType,
         originalName,
         DEFAULT_BRANDING_VALUES.themeMode,
@@ -531,7 +533,7 @@ export async function removeTenantLogo(tenantId: number): Promise<TenantBranding
        WHERE tenant_id = ?`,
       [tenantId]
     );
-    safeUnlink(existing.logo_storage_path);
+    await safeUnlink(existing.logo_storage_path);
   }
 
   return getTenantBranding(tenantId);
@@ -547,7 +549,7 @@ export async function resetTenantBranding(
   );
 
   if (existing) {
-    safeUnlink(existing.logo_storage_path);
+    await safeUnlink(existing.logo_storage_path);
     await execute(
       `UPDATE tenant_branding
        SET brand_name = ?,
@@ -618,12 +620,13 @@ export async function loadTenantLogoFile(
     throw ApiError.notFound('Logo not found');
   }
 
-  if (!fs.existsSync(row.logo_storage_path)) {
+  const bytes = await getStoredObject(row.logo_storage_path);
+  if (!bytes) {
     throw ApiError.notFound('Stored logo file is missing');
   }
 
   return {
-    bytes: fs.readFileSync(row.logo_storage_path),
+    bytes,
     contentType: row.logo_content_type || 'application/octet-stream',
     fileName: row.logo_file_name || safeFile,
   };

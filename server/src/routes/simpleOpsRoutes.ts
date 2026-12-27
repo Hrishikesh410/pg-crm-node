@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import * as simpleOpsController from '../controllers/simpleOpsController.js';
+import { blockDemoUser } from '../middleware/security.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const simpleOpsRouter = Router();
@@ -20,6 +21,7 @@ simpleOpsRouter.post('/ops/change-room', asyncHandler(simpleOpsController.change
 simpleOpsRouter.get('/residents/:residentId/documents', asyncHandler(simpleOpsController.listDocuments));
 simpleOpsRouter.post(
   '/residents/:residentId/documents',
+  blockDemoUser('Uploading resident documents'),
   upload.single('file'),
   asyncHandler(simpleOpsController.uploadDocument)
 );

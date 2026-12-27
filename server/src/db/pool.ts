@@ -18,12 +18,32 @@ export function getPool(): Pool {
       connectionLimit: env.db.connectionLimit,
       queueLimit: 0,
       dateStrings: ['DATE'],
-      multipleStatements: true,
       timezone: '+05:30',
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
+      connectTimeout: 20000,
       allowPublicKeyRetrieval: env.db.allowPublicKeyRetrieval,
     } as mysql.PoolOptions);
   }
   return poolInstance;
+}
+
+/**
+ * Creates a one-off connection with `multipleStatements: true` strictly for SQL migrations,
+ * keeping multi-statement execution disabled on the application query pool.
+ */
+export async function createMigrationConnection() {
+  return mysql.createConnection({
+    host: env.db.host,
+    port: env.db.port,
+    user: env.db.user,
+    password: env.db.password,
+    database: env.db.database,
+    multipleStatements: true,
+    timezone: '+05:30',
+    connectTimeout: 20000,
+    allowPublicKeyRetrieval: env.db.allowPublicKeyRetrieval,
+  } as mysql.ConnectionOptions);
 }
 
 export async function query<T = Record<string, unknown>>(

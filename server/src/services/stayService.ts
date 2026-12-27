@@ -188,21 +188,25 @@ export async function getStayById(stayId: number, conn?: DbClient): Promise<Stay
   return toStayDto(row);
 }
 
-export async function listStays(status: StayStatus | null, propertyId: number | null): Promise<StayDto[]> {
+export async function listStays(
+  tenantId: number,
+  status: StayStatus | null,
+  propertyId: number | null
+): Promise<StayDto[]> {
   if (status) {
     const rows = await query<StayDetailRow>(
       `${STAY_DETAIL_SELECT}
-       WHERE s.status = ? AND (? IS NULL OR p.id = ?)
+       WHERE p.owner_id = ? AND s.status = ? AND (? IS NULL OR p.id = ?)
        ORDER BY p.name ASC, fl.floor_number ASC, rm.room_number ASC, b.bed_label ASC`,
-      [status, propertyId, propertyId]
+      [tenantId, status, propertyId, propertyId]
     );
     return rows.map(toStayDto);
   }
   const rows = await query<StayDetailRow>(
     `${STAY_DETAIL_SELECT}
-     WHERE (? IS NULL OR p.id = ?)
+     WHERE p.owner_id = ? AND (? IS NULL OR p.id = ?)
      ORDER BY s.move_in_date DESC`,
-    [propertyId, propertyId]
+    [tenantId, propertyId, propertyId]
   );
   return rows.map(toStayDto);
 }

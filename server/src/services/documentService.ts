@@ -1,10 +1,10 @@
-import fs from 'fs';
-import path from 'path';
+import crypto from 'crypto';
 import { env } from '../config/env.js';
 import { execute, query, queryOne, withTransaction } from '../db/pool.js';
 import { DocumentVerificationStatus } from '../models/enums.js';
 import { ApiError } from '../utils/apiError.js';
 import { normalizeTimestamp } from '../utils/date.js';
+import { getStoredObject, putStoredObject } from './storageService.js';
 
 export const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_CONTENT_TYPES = new Set([
@@ -32,7 +32,13 @@ export interface LoadedFile {
   bytes: Buffer;
 }
 
-export async function listDocuments(residentId: number): Promise<DocumentDto[]> {
+export async function listDocuments(tenantId: number, residentId: number): Promise<DocumentDto[]> {
+  const resident = await queryOne<{ id: number }>(
+    'SELECT id FROM residents WHERE id = ? AND owner_id = ?',
+    [residentId, tenantId]
+  );
+  if (!resident) throw ApiError.notFound('Resident not found');
+
   const rows = await query<{
     id: number;
     resident_id: number;
@@ -58,6 +64,7 @@ export async function listDocuments(residentId: number): Promise<DocumentDto[]> 
 }
 
 export async function uploadDocument(
+  tenantId: number,
   residentId: number,
   docType: string,
   file: Express.Multer.File | undefined
@@ -82,23 +89,29 @@ export async function uploadDocument(
       id: number;
       document_verification_status: DocumentVerificationStatus;
     }>(
-      'SELECT id, document_verification_status FROM residents WHERE id = ?',
-      [residentId],
+      'SELECT id, document_verification_status FROM residents WHERE id = ? AND owner_id = ?',
+      [residentId, tenantId],
       conn
     );
     if (!resident) throw ApiError.notFound('Resident not found');
 
-    fs.mkdirSync(env.uploadsDir, { recursive: true });
     const originalName = file.originalname || 'document';
     const safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const storedName = `res-${residentId}-${upperType.toLowerCase()}-${Date.now()}-${safeName}`;
-    const targetPath = path.resolve(env.uploadsDir, storedName);
-    fs.writeFileSync(targetPath, file.buffer);
+    const uniqueSuffix = crypto.randomBytes(6).toString('hex');
+    const storedName = `res-${residentId}-${upperType.toLowerCase()}-${Date.now()}-${uniqueSuffix}-${safeName}`;
+    const objectKey = `tenants/${tenantId}/residents/${residentId}/${storedName}`;
+
+    const storageRef = await putStoredObject({
+      key: objectKey,
+      localBaseDir: env.uploadsDir,
+      buffer: file.buffer,
+      contentType,
+    });
 
     const res = await execute(
       `INSERT INTO resident_documents (resident_id, doc_type, file_name, content_type, file_size, storage_path)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [residentId, upperType, originalName, contentType, file.size, targetPath],
+      [residentId, upperType, originalName, contentType, file.size, storageRef],
       conn
     );
 
@@ -135,18 +148,26 @@ export async function uploadDocument(
   });
 }
 
-export async function loadDocumentFile(docId: number): Promise<LoadedFile> {
+export async function loadDocumentFile(tenantId: number, docId: number): Promise<LoadedFile> {
   const doc = await queryOne<{
     file_name: string;
     content_type: string;
     storage_path: string;
-  }>('SELECT file_name, content_type, storage_path FROM resident_documents WHERE id = ?', [docId]);
+  }>(
+    `SELECT d.file_name, d.content_type, d.storage_path
+     FROM resident_documents d
+     JOIN residents r ON d.resident_id = r.id
+     WHERE d.id = ? AND r.owner_id = ?`,
+    [docId, tenantId]
+  );
 
   if (!doc) throw ApiError.notFound('Document not found');
-  if (!fs.existsSync(doc.storage_path)) {
+
+  const bytes = await getStoredObject(doc.storage_path);
+  if (!bytes) {
     throw ApiError.notFound('Stored document file is missing on server.');
   }
-  const bytes = fs.readFileSync(doc.storage_path);
+
   return {
     fileName: doc.file_name,
     contentType: doc.content_type,

@@ -9,6 +9,7 @@ export interface OwnerUser {
   phone?: string | null;
   role: string;
   canManageBranding: boolean;
+  isDemoAccount?: boolean;
   branding?: TenantBranding;
 }
 
@@ -18,9 +19,19 @@ export interface RegisterPayload {
   password: string;
   phone?: string;
   organizationName?: string;
+  inviteCode?: string;
+}
+
+export interface AuthPublicConfig {
+  registrationEnabled: boolean;
+  inviteCodeRequired: boolean;
 }
 
 export const authService = {
+  async fetchAuthConfig(): Promise<AuthPublicConfig> {
+    const { data } = await apiClient.get<AuthPublicConfig>(API_ENDPOINTS.auth.config);
+    return data;
+  },
   async fetchCurrentUser(): Promise<OwnerUser> {
     await ensureCsrfToken();
     const { data } = await apiClient.get<OwnerUser>(API_ENDPOINTS.auth.me);

@@ -21,7 +21,7 @@ export function MobileDrawer({
   onOpenChangePassword,
 }: MobileDrawerProps) {
   const { config } = useAppConfig();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const { canManageBranding } = useBranding();
   const { dark, toggle } = useTheme();
 
@@ -123,7 +123,7 @@ export function MobileDrawer({
           <Button variant="secondary" size="sm" onClick={toggle} className="flex-1">
             {dark ? 'Light Mode' : 'Dark Mode'}
           </Button>
-          {onOpenChangePassword && (
+          {onOpenChangePassword && !user?.isDemoAccount && (
             <Button
               variant="secondary"
               size="sm"

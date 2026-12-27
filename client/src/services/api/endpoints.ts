@@ -1,6 +1,7 @@
 export const API_ENDPOINTS = {
   auth: {
     csrf: '/auth/csrf',
+    config: '/auth/config',
     me: '/auth/me',
     login: '/auth/login',
     register: '/auth/register',

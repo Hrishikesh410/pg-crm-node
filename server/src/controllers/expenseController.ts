@@ -6,7 +6,12 @@ import {
   type ExpenseCategory,
   type PaymentMethod,
 } from '../models/enums.js';
+import { getTenantId } from '../middleware/security.js';
 import * as expenseService from '../services/expenseService.js';
+import {
+  assertExpenseOwnedByTenant,
+  assertPropertyOwnedByTenant,
+} from '../utils/tenantGuard.js';
 import {
   optionalDateStr,
   parseOptionalEnum,
@@ -33,19 +38,25 @@ const adjustSchema = z.object({
 });
 
 export async function list(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const propertyId = parseOptionalInt(req.query.propertyId);
+  if (propertyId !== null) await assertPropertyOwnedByTenant(tenantId, propertyId);
   const category = parseOptionalEnum(req.query.category, EXPENSE_CATEGORY_VALUES);
   const month = parseOptionalString(req.query.month);
-  res.json(await expenseService.listExpensesWithSummary(propertyId, category, month));
+  res.json(await expenseService.listExpensesWithSummary(tenantId, propertyId, category, month));
 }
 
 export async function create(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const body = validateBody(expenseSchema, req.body);
+  await assertPropertyOwnedByTenant(tenantId, body.propertyId);
   res.json(await expenseService.createExpense(body));
 }
 
 export async function adjust(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertExpenseOwnedByTenant(tenantId, id);
   const body = validateBody(adjustSchema, req.body);
   res.json(await expenseService.createAdjustment(id, body.adjustmentAmount, body.reason));
 }

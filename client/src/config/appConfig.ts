@@ -1,5 +1,3 @@
-import defaultLogoMarkUrl from '@/assets/branding/logo-mark.png';
-import defaultLogoFullUrl from '@/assets/branding/logo-full.png';
 import { defaultTheme, type ThemeBrandingConfig } from '@/themes/defaultTheme';
 import { defaultFeatureFlags, type FeatureFlagsConfig } from './featureFlags';
 import { getEnvironmentConfigOverrides, getRuntimeConfigOverrides } from './environment';
@@ -43,15 +41,15 @@ export interface AppConfig {
 }
 
 export const defaultAppConfig: AppConfig = {
-  appName: 'AWAAS',
-  shortName: 'AWAAS',
-  companyName: 'Awaas Coliving & PG',
-  tagline: 'Coliving & PG Management Platform',
-  sidebarSubtitle: 'Coliving & PG',
-  logo: defaultLogoMarkUrl,
-  logoFull: defaultLogoFullUrl,
-  logoMark: 'A',
-  exportPrefix: 'awaas-pg',
+  appName: 'PG CRM',
+  shortName: 'PG CRM',
+  companyName: 'PG CRM',
+  tagline: 'Property Management Workspace',
+  sidebarSubtitle: 'Property Management',
+  logo: '',
+  logoFull: '',
+  logoMark: 'P',
+  exportPrefix: 'pg-crm',
   branding: { ...defaultTheme },
   features: { ...defaultFeatureFlags },
   locale: {

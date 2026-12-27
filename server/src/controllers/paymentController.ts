@@ -1,7 +1,13 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { PAYMENT_METHOD_VALUES, type PaymentMethod } from '../models/enums.js';
+import { getTenantId } from '../middleware/security.js';
 import * as paymentService from '../services/paymentService.js';
+import {
+  assertInvoiceOwnedByTenant,
+  assertPaymentOwnedByTenant,
+  assertResidentOwnedByTenant,
+} from '../utils/tenantGuard.js';
 import {
   optionalDateStr,
   parseOptionalInt,
@@ -33,17 +39,28 @@ const reverseSchema = z.object({
 });
 
 export async function list(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const residentId = parseOptionalInt(req.query.residentId);
-  res.json(await paymentService.listPayments(residentId));
+  if (residentId !== null) {
+    await assertResidentOwnedByTenant(tenantId, residentId);
+  }
+  res.json(await paymentService.listPayments(tenantId, residentId));
 }
 
 export async function record(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const body = validateBody(paymentSchema, req.body);
+  await assertResidentOwnedByTenant(tenantId, body.residentId);
+  for (const alloc of body.allocations) {
+    await assertInvoiceOwnedByTenant(tenantId, alloc.invoiceId);
+  }
   res.json(await paymentService.recordPayment(body));
 }
 
 export async function reverse(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertPaymentOwnedByTenant(tenantId, id);
   const body = validateBody(reverseSchema, req.body);
   res.json(await paymentService.reversePayment(id, body.reason));
 }

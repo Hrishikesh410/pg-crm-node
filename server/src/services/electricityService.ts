@@ -110,16 +110,18 @@ async function toBillDto(e: BillDetailRow, conn?: DbClient): Promise<Electricity
 }
 
 export async function listBills(
+  tenantId: number,
   propertyId: number | null,
   month: string | null
 ): Promise<ElectricityBillDto[]> {
   const normMonth = month && month.trim() ? month.trim() : null;
   const rows = await query<BillDetailRow>(
     `${BILL_DETAIL_SELECT}
-     WHERE (? IS NULL OR p.id = ?)
+     WHERE p.owner_id = ?
+       AND (? IS NULL OR p.id = ?)
        AND (? IS NULL OR e.billing_month = ?)
      ORDER BY e.billing_month DESC, e.id DESC`,
-    [propertyId, propertyId, normMonth, normMonth]
+    [tenantId, propertyId, propertyId, normMonth, normMonth]
   );
   return Promise.all(rows.map((r) => toBillDto(r)));
 }

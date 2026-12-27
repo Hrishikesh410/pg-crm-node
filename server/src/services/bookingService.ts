@@ -253,6 +253,7 @@ async function generateUniqueBookingNumber(conn: DbClient): Promise<string> {
 }
 
 export async function listBookings(
+  tenantId: number,
   propertyId: number | null,
   status: BookingStatus | null,
   q: string | null
@@ -260,14 +261,15 @@ export async function listBookings(
   const search = q && q.trim() ? `%${q.trim().toLowerCase()}%` : null;
   const rows = await query<BookingDetailRow>(
     `${BOOKING_DETAIL_SELECT}
-     WHERE (? IS NULL OR p.id = ?)
+     WHERE r.owner_id = ?
+       AND (? IS NULL OR p.id = ?)
        AND (? IS NULL OR b.status = ?)
        AND (? IS NULL OR LOWER(b.booking_number) LIKE ?
             OR LOWER(r.full_name) LIKE ?
             OR LOWER(r.mobile) LIKE ?
             OR LOWER(COALESCE(bed.bed_label, '')) LIKE ?)
      ORDER BY b.created_at DESC, b.id DESC`,
-    [propertyId, propertyId, status, status, search, search, search, search, search]
+    [tenantId, propertyId, propertyId, status, status, search, search, search, search, search]
   );
   return Promise.all(rows.map((r) => toBookingDto(r)));
 }

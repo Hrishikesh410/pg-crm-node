@@ -9,9 +9,10 @@ import {
   StayStatus,
   TicketStatus,
 } from '../models/enums.js';
-import { getOwner } from '../middleware/security.js';
+import { getTenantId } from '../middleware/security.js';
 import { computeTokenHeld } from '../services/bookingService.js';
 import { computeDepositBalances } from '../services/stayService.js';
+import { assertPropertyOwnedByTenant } from '../utils/tenantGuard.js';
 import {
   addDays,
   compareDates,
@@ -26,28 +27,29 @@ import { addMoney, roundToOneDecimal, scaleMoney } from '../utils/money.js';
 import { parseOptionalInt } from '../utils/validate.js';
 
 export async function getDashboard(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const propertyId = parseOptionalInt(req.query.propertyId);
+  if (propertyId !== null) {
+    await assertPropertyOwnedByTenant(tenantId, propertyId);
+  }
   const monthParam =
     typeof req.query.month === 'string' && req.query.month.trim() ? req.query.month.trim() : null;
   const targetMonth = monthParam ?? currentYearMonth();
 
   const props = await query<{ id: number }>(
     'SELECT id FROM properties WHERE owner_id = ? AND archived = FALSE ORDER BY name ASC',
-    [owner.id]
+    [tenantId]
   );
 
-  const beds =
-    propertyId !== null
-      ? await query<{ status: BedStatus }>(
-          `SELECT b.status
-           FROM beds b
-           JOIN rooms rm ON b.room_id = rm.id
-           JOIN floors fl ON rm.floor_id = fl.id
-           WHERE fl.property_id = ? AND b.archived = FALSE`,
-          [propertyId]
-        )
-      : await query<{ status: BedStatus }>('SELECT status FROM beds WHERE archived = FALSE');
+  const beds = await query<{ status: BedStatus }>(
+    `SELECT b.status
+     FROM beds b
+     JOIN rooms rm ON b.room_id = rm.id
+     JOIN floors fl ON rm.floor_id = fl.id
+     JOIN properties p ON fl.property_id = p.id
+     WHERE p.owner_id = ? AND (? IS NULL OR fl.property_id = ?) AND b.archived = FALSE`,
+    [tenantId, propertyId, propertyId]
+  );
 
   const totalBeds = beds.length;
   const occupiedBeds = beds.filter((b) => b.status === BedStatus.OCCUPIED).length;
@@ -67,11 +69,12 @@ export async function getDashboard(req: Request, res: Response) {
   }>(
     `SELECT b.id, b.status, b.expected_move_in_date, b.hold_until_date, b.overdue_arrival
      FROM bookings b
+     JOIN residents r ON b.resident_id = r.id
      LEFT JOIN beds bed ON b.bed_id = bed.id
      LEFT JOIN rooms rm ON bed.room_id = rm.id
      LEFT JOIN floors fl ON rm.floor_id = fl.id
-     WHERE b.status IN (?, ?) AND (? IS NULL OR fl.property_id = ?)`,
-    [BookingStatus.BOOKED, BookingStatus.CONFIRMED, propertyId, propertyId]
+     WHERE r.owner_id = ? AND b.status IN (?, ?) AND (? IS NULL OR fl.property_id = ?)`,
+    [tenantId, BookingStatus.BOOKED, BookingStatus.CONFIRMED, propertyId, propertyId]
   );
 
   const arrivingToday = activeBookings.filter(
@@ -89,11 +92,12 @@ export async function getDashboard(req: Request, res: Response) {
   const allFilteredBookings = await query<{ id: number }>(
     `SELECT b.id
      FROM bookings b
+     JOIN residents r ON b.resident_id = r.id
      LEFT JOIN beds bed ON b.bed_id = bed.id
      LEFT JOIN rooms rm ON bed.room_id = rm.id
      LEFT JOIN floors fl ON rm.floor_id = fl.id
-     WHERE (? IS NULL OR fl.property_id = ?)`,
-    [propertyId, propertyId]
+     WHERE r.owner_id = ? AND (? IS NULL OR fl.property_id = ?)`,
+    [tenantId, propertyId, propertyId]
   );
   let tokenHeld = 0;
   for (const bk of allFilteredBookings) {
@@ -108,10 +112,11 @@ export async function getDashboard(req: Request, res: Response) {
     balance_due: string | number;
     status: InvoiceStatus;
   }>(
-    `SELECT total_amount, paid_amount, balance_due, status
-     FROM invoices
-     WHERE (? IS NULL OR property_id = ?) AND billing_month = ? AND status <> ?`,
-    [propertyId, propertyId, targetMonth, InvoiceStatus.VOID]
+    `SELECT i.total_amount, i.paid_amount, i.balance_due, i.status
+     FROM invoices i
+     JOIN properties p ON i.property_id = p.id
+     WHERE p.owner_id = ? AND (? IS NULL OR i.property_id = ?) AND i.billing_month = ? AND i.status <> ?`,
+    [tenantId, propertyId, propertyId, targetMonth, InvoiceStatus.VOID]
   );
 
   let rentBilled = 0;
@@ -129,8 +134,9 @@ export async function getDashboard(req: Request, res: Response) {
      JOIN beds b ON s.bed_id = b.id
      JOIN rooms rm ON b.room_id = rm.id
      JOIN floors fl ON rm.floor_id = fl.id
-     WHERE s.status = ? AND (? IS NULL OR fl.property_id = ?)`,
-    [StayStatus.ACTIVE, propertyId, propertyId]
+     JOIN properties p ON fl.property_id = p.id
+     WHERE p.owner_id = ? AND s.status = ? AND (? IS NULL OR fl.property_id = ?)`,
+    [tenantId, StayStatus.ACTIVE, propertyId, propertyId]
   );
   let depositsHeld = 0;
   for (const s of activeStays) {
@@ -138,16 +144,21 @@ export async function getDashboard(req: Request, res: Response) {
   }
 
   const monthExpensesRows = await query<{ amount: string | number }>(
-    `SELECT amount FROM expenses
-     WHERE (? IS NULL OR property_id = ?) AND expense_date >= ? AND expense_date <= ?`,
-    [propertyId, propertyId, yearMonthStart(targetMonth), yearMonthEnd(targetMonth)]
+    `SELECT e.amount
+     FROM expenses e
+     JOIN properties p ON e.property_id = p.id
+     WHERE p.owner_id = ? AND (? IS NULL OR e.property_id = ?) AND e.expense_date >= ? AND e.expense_date <= ?`,
+    [tenantId, propertyId, propertyId, yearMonthStart(targetMonth), yearMonthEnd(targetMonth)]
   );
   let monthlyExpenses = 0;
   for (const e of monthExpensesRows) monthlyExpenses = addMoney(monthlyExpenses, e.amount);
 
   const openTickets = await query<{ status: TicketStatus }>(
-    `SELECT status FROM maintenance_tickets WHERE (? IS NULL OR property_id = ?)`,
-    [propertyId, propertyId]
+    `SELECT t.status
+     FROM maintenance_tickets t
+     JOIN properties p ON t.property_id = p.id
+     WHERE p.owner_id = ? AND (? IS NULL OR t.property_id = ?)`,
+    [tenantId, propertyId, propertyId]
   );
   const openComplaints = openTickets.filter(
     (t) => t.status === TicketStatus.OPEN || t.status === TicketStatus.IN_PROGRESS
@@ -162,7 +173,10 @@ export async function getDashboard(req: Request, res: Response) {
      FROM stays s
      JOIN beds b ON s.bed_id = b.id
      JOIN rooms rm ON b.room_id = rm.id
-     JOIN floors fl ON rm.floor_id = fl.id`
+     JOIN floors fl ON rm.floor_id = fl.id
+     JOIN properties p ON fl.property_id = p.id
+     WHERE p.owner_id = ?`,
+    [tenantId]
   );
 
   const monthlySeries: Record<string, unknown>[] = [];
@@ -172,9 +186,11 @@ export async function getDashboard(req: Request, res: Response) {
     const mEnd = yearMonthEnd(ym);
 
     const invs = await query<{ total_amount: string | number; paid_amount: string | number }>(
-      `SELECT total_amount, paid_amount FROM invoices
-       WHERE (? IS NULL OR property_id = ?) AND billing_month = ? AND status <> ?`,
-      [propertyId, propertyId, ym, InvoiceStatus.VOID]
+      `SELECT i.total_amount, i.paid_amount
+       FROM invoices i
+       JOIN properties p ON i.property_id = p.id
+       WHERE p.owner_id = ? AND (? IS NULL OR i.property_id = ?) AND i.billing_month = ? AND i.status <> ?`,
+      [tenantId, propertyId, propertyId, ym, InvoiceStatus.VOID]
     );
     let billed = 0;
     let collected = 0;
@@ -184,9 +200,11 @@ export async function getDashboard(req: Request, res: Response) {
     }
 
     const exps = await query<{ amount: string | number }>(
-      `SELECT amount FROM expenses
-       WHERE (? IS NULL OR property_id = ?) AND expense_date >= ? AND expense_date <= ?`,
-      [propertyId, propertyId, mStart, mEnd]
+      `SELECT e.amount
+       FROM expenses e
+       JOIN properties p ON e.property_id = p.id
+       WHERE p.owner_id = ? AND (? IS NULL OR e.property_id = ?) AND e.expense_date >= ? AND e.expense_date <= ?`,
+      [tenantId, propertyId, propertyId, mStart, mEnd]
     );
     let expTotal = 0;
     for (const e of exps) expTotal = addMoney(expTotal, e.amount);
@@ -216,9 +234,11 @@ export async function getDashboard(req: Request, res: Response) {
   for (const pm of PAYMENT_METHOD_VALUES) methodMap[pm] = 0;
 
   const monthPayments = await query<{ payment_method: string; amount: string | number }>(
-    `SELECT payment_method, amount FROM payments
-     WHERE is_reversal = FALSE AND status = ? AND payment_date >= ? AND payment_date <= ?`,
-    [PaymentStatus.COMPLETED, yearMonthStart(targetMonth), yearMonthEnd(targetMonth)]
+    `SELECT pay.payment_method, pay.amount
+     FROM payments pay
+     JOIN residents r ON pay.resident_id = r.id
+     WHERE r.owner_id = ? AND pay.is_reversal = FALSE AND pay.status = ? AND pay.payment_date >= ? AND pay.payment_date <= ?`,
+    [tenantId, PaymentStatus.COMPLETED, yearMonthStart(targetMonth), yearMonthEnd(targetMonth)]
   );
   for (const p of monthPayments) {
     methodMap[p.payment_method] = addMoney(methodMap[p.payment_method] ?? 0, p.amount);

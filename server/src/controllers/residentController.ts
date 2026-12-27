@@ -6,8 +6,9 @@ import {
   type DocumentVerificationStatus,
   type ResidentStatus,
 } from '../models/enums.js';
-import { getOwner } from '../middleware/security.js';
+import { getTenantId } from '../middleware/security.js';
 import * as residentService from '../services/residentService.js';
+import { assertResidentOwnedByTenant } from '../utils/tenantGuard.js';
 import {
   optionalDateStr,
   parseOptionalBool,
@@ -42,26 +43,30 @@ const residentSchema = z.object({
 });
 
 export async function list(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const q = parseOptionalString(req.query.q);
   const status = parseOptionalEnum(req.query.status, RESIDENT_STATUS_VALUES);
   const kycPending = parseOptionalBool(req.query.kycPending);
-  res.json(await residentService.listResidents(owner.id, q, status, kycPending));
+  res.json(await residentService.listResidents(tenantId, q, status, kycPending));
 }
 
 export async function profile(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertResidentOwnedByTenant(tenantId, id);
   res.json(await residentService.getResidentProfile(id));
 }
 
 export async function create(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const body = validateBody(residentSchema, req.body);
-  res.json(await residentService.createResident(owner.id, body));
+  res.json(await residentService.createResident(tenantId, body));
 }
 
 export async function update(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertResidentOwnedByTenant(tenantId, id);
   const body = validateBody(residentSchema, req.body);
   res.json(await residentService.updateResident(id, body));
 }

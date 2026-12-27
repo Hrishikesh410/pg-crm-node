@@ -12,7 +12,13 @@ import {
   sanitizeSvgBuffer,
   sanitizeThemeConfiguration,
 } from './services/brandingService.js';
-import { isBrandingAdmin, resolveTenantId } from './middleware/security.js';
+import { isBrandingAdmin, isDemoUser, resolveTenantId } from './middleware/security.js';
+import { env, validateProductionConfig } from './config/env.js';
+import {
+  extractS3Key,
+  isS3StorageRef,
+  sanitizeContentDispositionFileName,
+} from './services/storageService.js';
 
 describe('PG CRM Node Server — Core Business Rules & Security', () => {
   describe('MoneyUtils parity', () => {
@@ -249,6 +255,70 @@ describe('PG CRM Node Server — Core Business Rules & Security', () => {
       expect(isBrandingAdmin(admin)).toBe(true);
       expect(isBrandingAdmin(legacyOwner)).toBe(true);
       expect(isBrandingAdmin(warden)).toBe(false);
+    });
+  });
+
+  describe('Railway production readiness (config validation & S3 storage helpers)', () => {
+    it('fails fast in production when SESSION_SECRET is default/short or S3 vars are missing', () => {
+      expect(() =>
+        validateProductionConfig({
+          ...env,
+          isProduction: true,
+          sessionSecret: 'short',
+        })
+      ).toThrow(/SESSION_SECRET/i);
+
+      expect(() =>
+        validateProductionConfig({
+          ...env,
+          isProduction: true,
+          sessionSecret: 'a'.repeat(48),
+          storage: {
+            ...env.storage,
+            driver: 's3',
+            s3Endpoint: '',
+            s3Bucket: '',
+            s3AccessKeyId: '',
+            s3SecretAccessKey: '',
+          },
+        })
+      ).toThrow(/STORAGE_DRIVER=s3/i);
+
+      expect(() =>
+        validateProductionConfig({
+          ...env,
+          isProduction: true,
+          sessionSecret: 'a'.repeat(48),
+          storage: {
+            ...env.storage,
+            driver: 's3',
+            s3Endpoint: 'https://storage.railway.app',
+            s3Bucket: 'pg-crm-files',
+            s3AccessKeyId: 'key',
+            s3SecretAccessKey: 'secret',
+          },
+        })
+      ).not.toThrow();
+    });
+
+    it('parses S3 storage references and sanitizes Content-Disposition filenames', () => {
+      expect(isS3StorageRef('s3://tenants/10/branding/logo.png')).toBe(true);
+      expect(isS3StorageRef('/app/uploads/logo.png')).toBe(false);
+      expect(extractS3Key('s3://tenants/10/branding/logo.png')).toBe('tenants/10/branding/logo.png');
+
+      expect(sanitizeContentDispositionFileName('id"proof\r\nEvil.pdf')).toBe('id_proof__Evil.pdf');
+    });
+
+    it('identifies shared portfolio demo account and exposes public auth config', async () => {
+      expect(isDemoUser({ email: 'DEMO@pgcrm.local' }, 'demo@pgcrm.local')).toBe(true);
+      expect(isDemoUser({ email: 'friend@pg.in' }, 'demo@pgcrm.local')).toBe(false);
+      expect(isDemoUser({ email: 'demo@pgcrm.local' }, '')).toBe(false);
+
+      const app = createApp();
+      const res = await request(app).get('/api/auth/config');
+      expect(res.status).toBe(200);
+      expect(typeof res.body.registrationEnabled).toBe('boolean');
+      expect(typeof res.body.inviteCodeRequired).toBe('boolean');
     });
   });
 });

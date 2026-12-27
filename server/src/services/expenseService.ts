@@ -68,6 +68,7 @@ function toExpenseDto(e: ExpenseDetailRow): ExpenseDto {
 }
 
 export async function listExpensesWithSummary(
+  tenantId: number,
   propertyId: number | null,
   category: ExpenseCategory | null,
   month: string | null
@@ -81,12 +82,13 @@ export async function listExpensesWithSummary(
 
   const rows = await query<ExpenseDetailRow>(
     `${EXPENSE_DETAIL_SELECT}
-     WHERE (? IS NULL OR p.id = ?)
+     WHERE p.owner_id = ?
+       AND (? IS NULL OR p.id = ?)
        AND (? IS NULL OR e.category = ?)
        AND (? IS NULL OR e.expense_date >= ?)
        AND (? IS NULL OR e.expense_date <= ?)
      ORDER BY e.expense_date DESC, e.id DESC`,
-    [propertyId, propertyId, category, category, fromDate, fromDate, toDate, toDate]
+    [tenantId, propertyId, propertyId, category, category, fromDate, fromDate, toDate, toDate]
   );
 
   let total = 0;

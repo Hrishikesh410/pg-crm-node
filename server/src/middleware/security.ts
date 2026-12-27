@@ -1,10 +1,11 @@
 import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 import session from 'express-session';
+import MySQLStoreFactory from 'express-mysql-session';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env } from '../config/env.js';
-import { queryOne } from '../db/pool.js';
+import { getPool, queryOne } from '../db/pool.js';
 import { ApiError } from '../utils/apiError.js';
 
 export type UserRole = 'ADMIN' | 'OWNER' | 'MANAGER' | 'WARDEN' | 'STAFF';
@@ -67,15 +68,41 @@ export function createSecurityHeadersMiddleware() {
 }
 
 export function createSessionMiddleware() {
+  let store: session.Store | undefined;
+
+  // Use persistent MySQL session store outside of unit tests so Railway sleep/redeploy never wipes logins
+  if (!env.isTest) {
+    const MySQLStore = MySQLStoreFactory(session);
+    store = new MySQLStore(
+      {
+        clearExpired: true,
+        checkExpirationInterval: 15 * 60 * 1000,
+        expiration: env.sessionMaxAgeMs,
+        createDatabaseTable: true,
+        schema: {
+          tableName: 'user_sessions',
+          columnNames: {
+            session_id: 'session_id',
+            expires: 'expires',
+            data: 'data',
+          },
+        },
+      },
+      getPool() as unknown as ConstructorParameters<typeof MySQLStore>[1]
+    );
+  }
+
   return session({
     name: env.sessionCookieName,
     secret: env.sessionSecret,
+    store,
     resave: false,
     saveUninitialized: false,
+    proxy: true,
     cookie: {
       httpOnly: true,
       secure: env.cookieSecure,
-      sameSite: 'lax',
+      sameSite: env.cookieSameSite,
       maxAge: env.sessionMaxAgeMs,
       path: '/',
     },
@@ -99,7 +126,7 @@ export function csrfMiddleware(req: Request, res: Response, next: NextFunction):
     res.cookie(CSRF_COOKIE_NAME, cookieToken, {
       httpOnly: false,
       secure: env.cookieSecure,
-      sameSite: 'lax',
+      sameSite: env.cookieSameSite,
       path: '/',
     });
   }
@@ -171,4 +198,23 @@ export function requireBrandingAdmin(req: Request, _res: Response, next: NextFun
     return next(ApiError.forbidden('Only PG administrators can modify workspace branding.'));
   }
   next();
+}
+
+export function isDemoUser(owner: Pick<OwnerRecord, 'email'>, demoEmail = env.demoAccountEmail): boolean {
+  if (!demoEmail) return false;
+  return owner.email.trim().toLowerCase() === demoEmail.trim().toLowerCase();
+}
+
+export function blockDemoUser(actionDescription: string) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const owner = getOwner(req);
+    if (isDemoUser(owner)) {
+      return next(
+        ApiError.forbidden(
+          `${actionDescription} is disabled on the shared portfolio demo account.`
+        )
+      );
+    }
+    next();
+  };
 }

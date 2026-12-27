@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
 import { Lock, UserPlus } from 'lucide-react';
 import { useAuth, useAppConfig } from '@/contexts';
+import { authService } from '@/features/authentication/services/authService';
 import { getErrorMessage } from '@/services/api';
 import { Banner, Button, Card, Input } from '@/components/ui';
 import { BrandLogo } from '@/components/shared';
@@ -23,6 +24,7 @@ const registerSchema = z.object({
     .min(8, 'Password must be at least 8 characters')
     .regex(/[a-zA-Z]/, 'Password must contain a letter')
     .regex(/\d/, 'Password must contain a number'),
+  inviteCode: z.string().trim().optional(),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
@@ -33,8 +35,27 @@ export function LoginPage() {
   const { config } = useAppConfig();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [registrationEnabled, setRegistrationEnabled] = useState(false);
+  const [inviteCodeRequired, setInviteCodeRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fullLogoFailed, setFullLogoFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authService
+      .fetchAuthConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setRegistrationEnabled(Boolean(cfg.registrationEnabled));
+        setInviteCodeRequired(Boolean(cfg.inviteCodeRequired));
+      })
+      .catch(() => {
+        // Keep registration hidden on failure (fail closed)
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const {
     register,
@@ -76,6 +97,7 @@ export function LoginPage() {
         email: values.email,
         password: values.password,
         organizationName: values.organizationName || undefined,
+        inviteCode: values.inviteCode || undefined,
       });
       if (created?.canManageBranding && created?.branding?.needsOnboarding) {
         navigate('/onboarding/branding', { replace: true });
@@ -186,6 +208,15 @@ export function LoginPage() {
               {...registerField('password')}
             />
 
+            {inviteCodeRequired && (
+              <Input
+                label="Invite Code"
+                placeholder="Enter organization invite code"
+                error={regErrors.inviteCode?.message}
+                {...registerField('inviteCode')}
+              />
+            )}
+
             <Button
               type="submit"
               fullWidth
@@ -198,37 +229,39 @@ export function LoginPage() {
           </form>
         )}
 
-        <div className="mt-5 text-center text-xs text-slate-600 dark:text-slate-400">
-          {mode === 'login' ? (
-            <>
-              New PG organization?{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setMode('register');
-                }}
-                className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
-              >
-                Create an account
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setMode('login');
-                }}
-                className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
-              >
-                Sign in
-              </button>
-            </>
-          )}
-        </div>
+        {registrationEnabled && (
+          <div className="mt-5 text-center text-xs text-slate-600 dark:text-slate-400">
+            {mode === 'login' ? (
+              <>
+                New PG organization?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setMode('register');
+                  }}
+                  className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
+                >
+                  Create an account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setMode('login');
+                  }}
+                  className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
+                >
+                  Sign in
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {config.auth.demoCredentialsHint && (
           <div className="mt-6 rounded-button bg-surface-muted p-3 text-center text-xs text-slate-600 dark:text-slate-400">

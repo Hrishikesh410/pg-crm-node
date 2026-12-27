@@ -123,7 +123,7 @@ export function Sidebar({ mainNavItems, moreNavItems, onOpenChangePassword }: Si
           >
             {dark ? 'Light' : 'Dark'}
           </Button>
-          {onOpenChangePassword && (
+          {onOpenChangePassword && !user?.isDemoAccount && (
             <Button
               variant="secondary"
               size="sm"

@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { query } from '../db/pool.js';
 import { InvoiceStatus } from '../models/enums.js';
-import { getOwner } from '../middleware/security.js';
+import { getTenantId } from '../middleware/security.js';
 import * as bookingService from '../services/bookingService.js';
 import * as depositService from '../services/depositService.js';
 import * as electricityService from '../services/electricityService.js';
@@ -10,6 +10,10 @@ import * as propertyService from '../services/propertyService.js';
 import * as stayService from '../services/stayService.js';
 import { normalizeDateValue, yearMonthEnd, yearMonthStart } from '../utils/date.js';
 import { scaleMoney } from '../utils/money.js';
+import {
+  assertPropertyOwnedByTenant,
+  assertResidentOwnedByTenant,
+} from '../utils/tenantGuard.js';
 import { parseOptionalInt } from '../utils/validate.js';
 
 function escapeCsv(val: unknown): string {
@@ -48,12 +52,13 @@ async function buildRows(
          FROM invoices i
          JOIN properties p ON i.property_id = p.id
          JOIN residents r ON i.resident_id = r.id
-         WHERE i.status <> ?
+         WHERE p.owner_id = ?
+           AND i.status <> ?
            AND (? IS NULL OR i.property_id = ?)
            AND (? IS NULL OR i.resident_id = ?)
            AND (? IS NULL OR i.billing_month = ?)
          ORDER BY i.billing_month DESC, i.id DESC`,
-        [InvoiceStatus.VOID, propertyId, propertyId, residentId, residentId, normMonth, normMonth]
+        [ownerId, InvoiceStatus.VOID, propertyId, propertyId, residentId, residentId, normMonth, normMonth]
       );
       return rows.map((i) => ({
         Invoice: i.invoice_number,
@@ -86,12 +91,13 @@ async function buildRows(
          FROM invoices i
          JOIN properties p ON i.property_id = p.id
          JOIN residents r ON i.resident_id = r.id
-         WHERE i.status <> ? AND i.balance_due > 0
+         WHERE p.owner_id = ?
+           AND i.status <> ? AND i.balance_due > 0
            AND (? IS NULL OR i.property_id = ?)
            AND (? IS NULL OR i.resident_id = ?)
            AND (? IS NULL OR i.billing_month = ?)
          ORDER BY i.billing_month DESC, i.id DESC`,
-        [InvoiceStatus.VOID, propertyId, propertyId, residentId, residentId, normMonth, normMonth]
+        [ownerId, InvoiceStatus.VOID, propertyId, propertyId, residentId, residentId, normMonth, normMonth]
       );
       return rows.map((i) => ({
         Invoice: i.invoice_number,
@@ -137,11 +143,12 @@ async function buildRows(
                 e.amount, e.payment_method, e.is_adjustment
          FROM expenses e
          JOIN properties p ON e.property_id = p.id
-         WHERE (? IS NULL OR e.property_id = ?)
+         WHERE p.owner_id = ?
+           AND (? IS NULL OR e.property_id = ?)
            AND (? IS NULL OR e.expense_date >= ?)
            AND (? IS NULL OR e.expense_date <= ?)
          ORDER BY e.expense_date DESC, e.id DESC`,
-        [propertyId, propertyId, fromDate, fromDate, toDate, toDate]
+        [ownerId, propertyId, propertyId, fromDate, fromDate, toDate, toDate]
       );
       return rows.map((e) => ({
         Date: normalizeDateValue(e.expense_date) ?? '',
@@ -170,9 +177,9 @@ async function buildRows(
                 p.payment_method, p.reference_number, p.status, p.is_reversal, p.reversal_reason
          FROM payments p
          JOIN residents r ON p.resident_id = r.id
-         WHERE (? IS NULL OR p.resident_id = ?)
+         WHERE r.owner_id = ? AND (? IS NULL OR p.resident_id = ?)
          ORDER BY p.payment_date DESC, p.id DESC`,
-        [residentId, residentId]
+        [ownerId, residentId, residentId]
       );
       return rows.map((p) => ({
         Receipt: p.receipt_number,
@@ -188,7 +195,7 @@ async function buildRows(
     }
 
     case 'security-deposits': {
-      const list = await depositService.listDepositSummaries(propertyId);
+      const list = await depositService.listDepositSummaries(ownerId, propertyId);
       return list.map((d) => ({
         Resident: d.residentName,
         Property: d.propertyName,
@@ -204,7 +211,7 @@ async function buildRows(
     }
 
     case 'electricity': {
-      const list = await electricityService.listBills(propertyId, normMonth);
+      const list = await electricityService.listBills(ownerId, propertyId, normMonth);
       return list.map((e) => ({
         Month: e.billingMonth,
         Property: e.propertyName,
@@ -219,7 +226,7 @@ async function buildRows(
     }
 
     case 'maintenance': {
-      const list = await maintenanceService.listTickets(propertyId, null, null, null);
+      const list = await maintenanceService.listTickets(ownerId, propertyId, null, null, null);
       return list.map((t) => ({
         TicketId: t.id,
         Property: t.propertyName,
@@ -233,7 +240,7 @@ async function buildRows(
     }
 
     case 'move-history': {
-      const list = await stayService.listStays(null, propertyId);
+      const list = await stayService.listStays(ownerId, null, propertyId);
       return list.map((s) => ({
         Resident: s.residentName,
         Property: s.propertyName,
@@ -250,7 +257,7 @@ async function buildRows(
     }
 
     case 'bookings': {
-      const list = await bookingService.listBookings(propertyId, null, null);
+      const list = await bookingService.listBookings(ownerId, propertyId, null, null);
       return list.map((b) => ({
         BookingNo: b.bookingNumber,
         Resident: b.residentName,
@@ -277,20 +284,24 @@ async function buildRows(
 }
 
 export async function getReport(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const propertyId = parseOptionalInt(req.query.propertyId);
   const residentId = parseOptionalInt(req.query.residentId);
+  if (propertyId !== null) await assertPropertyOwnedByTenant(tenantId, propertyId);
+  if (residentId !== null) await assertResidentOwnedByTenant(tenantId, residentId);
   const month = typeof req.query.month === 'string' ? req.query.month : null;
-  res.json(await buildRows(owner.id, String(req.params.type), propertyId, month, residentId));
+  res.json(await buildRows(tenantId, String(req.params.type), propertyId, month, residentId));
 }
 
 export async function exportCsv(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const type = String(req.params.type);
   const propertyId = parseOptionalInt(req.query.propertyId);
   const residentId = parseOptionalInt(req.query.residentId);
+  if (propertyId !== null) await assertPropertyOwnedByTenant(tenantId, propertyId);
+  if (residentId !== null) await assertResidentOwnedByTenant(tenantId, residentId);
   const month = typeof req.query.month === 'string' ? req.query.month : null;
-  const rows = await buildRows(owner.id, type, propertyId, month, residentId);
+  const rows = await buildRows(tenantId, type, propertyId, month, residentId);
 
   let csv = '';
   if (rows.length > 0) {

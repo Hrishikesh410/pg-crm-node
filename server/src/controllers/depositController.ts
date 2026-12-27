@@ -6,7 +6,12 @@ import {
   type DepositTransactionType,
   type PaymentMethod,
 } from '../models/enums.js';
+import { getTenantId } from '../middleware/security.js';
 import * as depositService from '../services/depositService.js';
+import {
+  assertPropertyOwnedByTenant,
+  assertStayOwnedByTenant,
+} from '../utils/tenantGuard.js';
 import {
   optionalDateStr,
   parseOptionalInt,
@@ -25,16 +30,22 @@ const depositTxSchema = z.object({
 });
 
 export async function summary(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const propertyId = parseOptionalInt(req.query.propertyId);
-  res.json(await depositService.listDepositSummaries(propertyId));
+  if (propertyId !== null) await assertPropertyOwnedByTenant(tenantId, propertyId);
+  res.json(await depositService.listDepositSummaries(tenantId, propertyId));
 }
 
 export async function transactions(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const stayId = parseOptionalInt(req.query.stayId);
-  res.json(await depositService.listTransactions(stayId));
+  if (stayId !== null) await assertStayOwnedByTenant(tenantId, stayId);
+  res.json(await depositService.listTransactions(tenantId, stayId));
 }
 
 export async function record(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const body = validateBody(depositTxSchema, req.body);
+  await assertStayOwnedByTenant(tenantId, body.stayId);
   res.json(await depositService.recordTransaction(body));
 }

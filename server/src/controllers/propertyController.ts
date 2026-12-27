@@ -1,8 +1,14 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { BED_STATUS_VALUES, type BedStatus } from '../models/enums.js';
-import { getOwner } from '../middleware/security.js';
+import { getTenantId } from '../middleware/security.js';
 import * as propertyService from '../services/propertyService.js';
+import {
+  assertBedOwnedByTenant,
+  assertFloorOwnedByTenant,
+  assertPropertyOwnedByTenant,
+  assertRoomOwnedByTenant,
+} from '../utils/tenantGuard.js';
 import {
   parseOptionalBool,
   parseOptionalInt,
@@ -97,43 +103,51 @@ const quickSetupSchema = z.object({
 });
 
 export async function listProperties(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const includeArchived = parseOptionalBool(req.query.includeArchived) ?? false;
-  res.json(await propertyService.listProperties(owner.id, includeArchived));
+  res.json(await propertyService.listProperties(tenantId, includeArchived));
 }
 
 export async function createProperty(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const body = validateBody(propertySchema, req.body);
-  res.json(await propertyService.createProperty(owner.id, body));
+  res.json(await propertyService.createProperty(tenantId, body));
 }
 
 export async function quickSetup(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const body = validateBody(quickSetupSchema, req.body);
-  res.json(await propertyService.quickSetup(owner.id, body));
+  res.json(await propertyService.quickSetup(tenantId, body));
 }
 
 export async function updateProperty(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const id = parseRequiredInt(req.params.id);
+  await assertPropertyOwnedByTenant(tenantId, id);
   const body = validateBody(propertySchema, req.body);
   res.json(await propertyService.updateProperty(id, body));
 }
 
 export async function createFloor(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const propertyId = parseRequiredInt(req.params.propertyId, 'propertyId');
+  await assertPropertyOwnedByTenant(tenantId, propertyId);
   const body = validateBody(floorSchema, req.body);
   res.json(await propertyService.createFloor(propertyId, body.name, body.floorNumber));
 }
 
 export async function duplicateFloor(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const floorId = parseRequiredInt(req.params.floorId, 'floorId');
+  await assertFloorOwnedByTenant(tenantId, floorId);
   const body = validateBody(duplicateFloorSchema, req.body);
   res.json(await propertyService.duplicateFloor(floorId, body.name, body.floorNumber));
 }
 
 export async function createRoom(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const floorId = parseRequiredInt(req.params.floorId, 'floorId');
+  await assertFloorOwnedByTenant(tenantId, floorId);
   const body = validateBody(roomSchema, req.body);
   const autoBeds =
     body.autoCreateBeds === null || body.autoCreateBeds === undefined ? true : body.autoCreateBeds;
@@ -150,13 +164,17 @@ export async function createRoom(req: Request, res: Response) {
 }
 
 export async function bulkAddRooms(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const floorId = parseRequiredInt(req.params.floorId, 'floorId');
+  await assertFloorOwnedByTenant(tenantId, floorId);
   const body = validateBody(bulkRoomsSchema, req.body);
   res.json(await propertyService.bulkAddRooms(floorId, body));
 }
 
 export async function updateRoomCapacity(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const roomId = parseRequiredInt(req.params.roomId, 'roomId');
+  await assertRoomOwnedByTenant(tenantId, roomId);
   const body = validateBody(updateRoomCapacitySchema, req.body);
   res.json(
     await propertyService.updateRoomCapacity(roomId, body.sharingCapacity, body.baseRent, body.amenities)
@@ -164,28 +182,36 @@ export async function updateRoomCapacity(req: Request, res: Response) {
 }
 
 export async function duplicateRoom(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const roomId = parseRequiredInt(req.params.roomId, 'roomId');
+  await assertRoomOwnedByTenant(tenantId, roomId);
   const body = validateBody(duplicateRoomSchema, req.body);
   res.json(await propertyService.duplicateRoom(roomId, body.roomNumber));
 }
 
 export async function createBed(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const roomId = parseRequiredInt(req.params.roomId, 'roomId');
+  await assertRoomOwnedByTenant(tenantId, roomId);
   const body = validateBody(bedSchema, req.body);
   res.json(await propertyService.createBed(roomId, body.bedLabel));
 }
 
 export async function updateBedStatus(req: Request, res: Response) {
+  const tenantId = getTenantId(req);
   const bedId = parseRequiredInt(req.params.bedId, 'bedId');
+  await assertBedOwnedByTenant(tenantId, bedId);
   const body = validateBody(bedStatusSchema, req.body);
   res.json(await propertyService.updateBedStatus(bedId, body.status, body.reason, body.archived));
 }
 
 export async function getBedMap(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const propertyId = parseOptionalInt(req.query.propertyId);
   const floorId = parseOptionalInt(req.query.floorId);
-  res.json(await propertyService.getBedMap(owner.id, propertyId, floorId));
+  if (propertyId !== null) await assertPropertyOwnedByTenant(tenantId, propertyId);
+  if (floorId !== null) await assertFloorOwnedByTenant(tenantId, floorId);
+  res.json(await propertyService.getBedMap(tenantId, propertyId, floorId));
 }
 
 export async function previewCsv(req: Request, res: Response) {
@@ -194,7 +220,7 @@ export async function previewCsv(req: Request, res: Response) {
 }
 
 export async function commitCsv(req: Request, res: Response) {
-  const owner = getOwner(req);
+  const tenantId = getTenantId(req);
   const body = validateBody(csvImportSchema, req.body);
-  res.json(await propertyService.commitCsvImport(owner.id, body.csvContent));
+  res.json(await propertyService.commitCsvImport(tenantId, body.csvContent));
 }
