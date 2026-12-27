@@ -201,7 +201,7 @@ describe('MySQL production environment configuration hardening', () => {
     SEED_ENABLED: 'false',
   };
 
-  it('supports explicit DB_* configuration in production', () => {
+  it('supports explicit DB_* configuration in production including optional DB_SSL for AWS RDS', () => {
     const cfg = buildEnv({
       ...baseProd,
       DB_HOST: 'db.internal.pgcrm',
@@ -210,6 +210,8 @@ describe('MySQL production environment configuration hardening', () => {
       DB_USERNAME: 'crm_app',
       DB_PASSWORD: 'Prod#Secret@Password99',
       DB_POOL_SIZE: '20',
+      DB_SSL: 'true',
+      DB_SSL_REJECT_UNAUTHORIZED: 'true',
     });
 
     expect(() => validateProductionConfig(cfg)).not.toThrow();
@@ -220,6 +222,8 @@ describe('MySQL production environment configuration hardening', () => {
       user: 'crm_app',
       password: 'Prod#Secret@Password99',
       connectionLimit: 20,
+      ssl: true,
+      sslRejectUnauthorized: true,
     });
   });
 

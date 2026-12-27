@@ -188,6 +188,8 @@ function parseDbConfig(rawEnv: NodeJS.ProcessEnv, isProduction: boolean) {
     password,
     connectionLimit: Math.max(1, parseIntOr(rawEnv.DB_POOL_SIZE, 10)),
     allowPublicKeyRetrieval: parseBool(rawEnv.DB_ALLOW_PUBLIC_KEY_RETRIEVAL, true),
+    ssl: parseBool(rawEnv.DB_SSL, false),
+    sslRejectUnauthorized: parseBool(rawEnv.DB_SSL_REJECT_UNAUTHORIZED, true),
   };
 }
 

@@ -1,6 +1,6 @@
 # Deploying PG CRM on AWS Free Tier ($0 Setup)
 
-This setup runs the entire stack (**React SPA + Nginx + Spring Boot 3 / Java 21 + MySQL 8 + optional free Let's Encrypt HTTPS**) on a **single AWS Free Tier EC2 instance** (`t3.micro` or `t4g.micro`, 1 GB RAM) with zero paid add-ons.
+This setup runs the entire stack (**React SPA + Nginx + Node.js 20 / Express + MySQL 8 + optional free Let's Encrypt HTTPS**) on a **single AWS Free Tier EC2 instance** (`t3.micro` or `t4g.micro`, 1 GB RAM) with zero paid add-ons.
 
 ---
 
@@ -13,7 +13,7 @@ This setup runs the entire stack (**React SPA + Nginx + Spring Boot 3 / Java 21 
      - `22 (SSH)` — **My IP** only
      - `80 (HTTP)` — `0.0.0.0/0`
      - `443 (HTTPS)` — `0.0.0.0/0`
-     - *(Do NOT open port 3306 or 8080 — MySQL and Spring Boot stay private inside Docker.)*
+     - *(Do NOT open port 3306 or 8080 — MySQL and the Node.js backend stay private inside Docker.)*
 2. Immediately set an **AWS Budget Alert** at **$1** under *Billing → Budgets* so you're alerted before any Free Tier credits run out.
 
 ---
@@ -53,18 +53,18 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 Open `http://<YOUR_EC2_PUBLIC_IP>` in your browser.
 
 ### Option B — 100% Free HTTPS (Recommended, using DuckDNS + Let's Encrypt)
-1. Create a free subdomain at https://www.duckdns.org (e.g., `awaaspg.duckdns.org`) and point it to your EC2 public IP.
+1. Create a free subdomain at https://www.duckdns.org (e.g., `mypgcrm.duckdns.org`) and point it to your EC2 public IP.
 2. In `.env.prod`:
 ```env
-APP_DOMAIN=awaaspg.duckdns.org
+APP_DOMAIN=mypgcrm.duckdns.org
 COOKIE_SECURE=true
-CORS_ALLOWED_ORIGINS=https://awaaspg.duckdns.org
+CORS_ALLOWED_ORIGINS=https://mypgcrm.duckdns.org
 ```
 3. Start with the Caddy HTTPS overlay:
 ```bash
 docker compose --env-file .env.prod -f docker-compose.prod.yml -f docker-compose.https.yml up -d --build
 ```
-Caddy automatically obtains and renews a free Let's Encrypt TLS certificate. Open `https://awaaspg.duckdns.org`.
+Caddy automatically obtains and renews a free Let's Encrypt TLS certificate. Open `https://mypgcrm.duckdns.org`.
 
 ---
 

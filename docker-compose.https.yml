@@ -16,7 +16,7 @@ services:
       client:
         condition: service_healthy
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.prod (e.g. awaaspg.duckdns.org)}
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.prod (e.g. mypgcrm.duckdns.org)}
     ports:
       - "80:80"
       - "443:443"

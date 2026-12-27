@@ -6,8 +6,13 @@ export type QueryRows<T = Record<string, unknown>> = (T & RowDataPacket)[];
 
 let poolInstance: Pool | null = null;
 
+function buildSslOption() {
+  return env.db.ssl ? { rejectUnauthorized: env.db.sslRejectUnauthorized } : undefined;
+}
+
 export function getPool(): Pool {
   if (!poolInstance) {
+    const ssl = buildSslOption();
     poolInstance = mysql.createPool({
       host: env.db.host,
       port: env.db.port,
@@ -23,6 +28,7 @@ export function getPool(): Pool {
       keepAliveInitialDelay: 10000,
       connectTimeout: 20000,
       allowPublicKeyRetrieval: env.db.allowPublicKeyRetrieval,
+      ...(ssl ? { ssl } : {}),
     } as mysql.PoolOptions);
   }
   return poolInstance;
@@ -33,6 +39,7 @@ export function getPool(): Pool {
  * keeping multi-statement execution disabled on the application query pool.
  */
 export async function createMigrationConnection() {
+  const ssl = buildSslOption();
   return mysql.createConnection({
     host: env.db.host,
     port: env.db.port,
@@ -43,6 +50,7 @@ export async function createMigrationConnection() {
     timezone: '+05:30',
     connectTimeout: 20000,
     allowPublicKeyRetrieval: env.db.allowPublicKeyRetrieval,
+    ...(ssl ? { ssl } : {}),
   } as mysql.ConnectionOptions);
 }
 

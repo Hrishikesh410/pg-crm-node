@@ -35,7 +35,7 @@ export function BrandingOnboardingPage() {
 
   const [step, setStep] = useState(1);
   const [brandName, setBrandName] = useState(
-    branding?.brandName && branding.brandName !== 'PG CRM' && branding.brandName !== 'AWAAS'
+    branding?.brandName && branding.brandName !== 'PG CRM'
       ? branding.brandName
       : ''
   );

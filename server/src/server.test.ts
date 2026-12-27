@@ -113,7 +113,7 @@ describe('PG CRM Node Server — Core Business Rules & Security', () => {
     it('parses valid rows and reports row-level errors cleanly', () => {
       const csv = [
         'propertyName,city,address,floorName,floorNumber,roomNumber,sharingCapacity,baseRent,amenities',
-        'Awaas Prime,Bengaluru,HSR Layout,First Floor,1,101,2,12000,AC',
+        'Skyline Prime,Bengaluru,HSR Layout,First Floor,1,101,2,12000,AC',
         'Bad Prop,Bengaluru,HSR,First Floor,1,102,0,12000,AC',
       ].join('\n');
 
@@ -123,7 +123,7 @@ describe('PG CRM Node Server — Core Business Rules & Security', () => {
       expect(preview.errors).toHaveLength(1);
       expect(preview.errors[0].rowNumber).toBe(3);
       expect(preview.previewRows[0]).toMatchObject({
-        propertyName: 'Awaas Prime',
+        propertyName: 'Skyline Prime',
         roomNumber: '101',
         sharingCapacity: 2,
         baseRent: 12000,
