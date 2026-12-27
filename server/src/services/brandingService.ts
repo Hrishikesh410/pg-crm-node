@@ -8,6 +8,7 @@ import {
   deleteStoredObject,
   getStoredObject,
   isStoredObjectPresentSync,
+  logOrphanedStorageObject,
   putStoredObject,
 } from './storageService.js';
 
@@ -301,10 +302,6 @@ function toDto(row: TenantBrandingRow): TenantBrandingDto {
   };
 }
 
-async function safeUnlink(filePath: string | null | undefined): Promise<void> {
-  await deleteStoredObject(filePath);
-}
-
 export async function getTenantBranding(
   tenantId: number,
   conn?: DbClient
@@ -475,46 +472,60 @@ export async function uploadTenantLogo(
   const logoUrl = `/api/branding/logo/${storedName}`;
   const originalName = (file.originalname || `logo.${ext}`).slice(0, 255);
 
-  if (existing) {
-    await execute(
-      `UPDATE tenant_branding
-       SET logo_url = ?, logo_storage_path = ?, logo_content_type = ?, logo_file_name = ?
-       WHERE tenant_id = ?`,
-      [logoUrl, targetRef, contentType, originalName, tenantId]
-    );
-    if (existing.logo_storage_path && existing.logo_storage_path !== targetRef) {
-      await safeUnlink(existing.logo_storage_path);
+  try {
+    if (existing) {
+      await execute(
+        `UPDATE tenant_branding
+         SET logo_url = ?, logo_storage_path = ?, logo_content_type = ?, logo_file_name = ?
+         WHERE tenant_id = ?`,
+        [logoUrl, targetRef, contentType, originalName, tenantId]
+      );
+    } else {
+      await execute(
+        `INSERT INTO tenant_branding (
+          tenant_id, brand_name, logo_url, logo_storage_path, logo_content_type, logo_file_name,
+          theme_mode, theme_preset, primary_color, secondary_color, accent_color,
+          background_color, surface_color, text_color, muted_color,
+          border_color, sidebar_background, sidebar_text, theme_configuration, onboarding_completed
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)`,
+        [
+          tenantId,
+          DEFAULT_BRANDING_VALUES.brandName,
+          logoUrl,
+          targetRef,
+          contentType,
+          originalName,
+          DEFAULT_BRANDING_VALUES.themeMode,
+          DEFAULT_BRANDING_VALUES.themePreset,
+          DEFAULT_BRANDING_VALUES.primaryColor,
+          DEFAULT_BRANDING_VALUES.secondaryColor,
+          DEFAULT_BRANDING_VALUES.accentColor,
+          DEFAULT_BRANDING_VALUES.backgroundColor,
+          DEFAULT_BRANDING_VALUES.surfaceColor,
+          DEFAULT_BRANDING_VALUES.textColor,
+          DEFAULT_BRANDING_VALUES.mutedColor,
+          DEFAULT_BRANDING_VALUES.borderColor,
+          DEFAULT_BRANDING_VALUES.sidebarBackground,
+          DEFAULT_BRANDING_VALUES.sidebarText,
+          JSON.stringify({}),
+        ]
+      );
     }
-  } else {
-    await execute(
-      `INSERT INTO tenant_branding (
-        tenant_id, brand_name, logo_url, logo_storage_path, logo_content_type, logo_file_name,
-        theme_mode, theme_preset, primary_color, secondary_color, accent_color,
-        background_color, surface_color, text_color, muted_color,
-        border_color, sidebar_background, sidebar_text, theme_configuration, onboarding_completed
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)`,
-      [
-        tenantId,
-        DEFAULT_BRANDING_VALUES.brandName,
-        logoUrl,
-        targetRef,
-        contentType,
-        originalName,
-        DEFAULT_BRANDING_VALUES.themeMode,
-        DEFAULT_BRANDING_VALUES.themePreset,
-        DEFAULT_BRANDING_VALUES.primaryColor,
-        DEFAULT_BRANDING_VALUES.secondaryColor,
-        DEFAULT_BRANDING_VALUES.accentColor,
-        DEFAULT_BRANDING_VALUES.backgroundColor,
-        DEFAULT_BRANDING_VALUES.surfaceColor,
-        DEFAULT_BRANDING_VALUES.textColor,
-        DEFAULT_BRANDING_VALUES.mutedColor,
-        DEFAULT_BRANDING_VALUES.borderColor,
-        DEFAULT_BRANDING_VALUES.sidebarBackground,
-        DEFAULT_BRANDING_VALUES.sidebarText,
-        JSON.stringify({}),
-      ]
-    );
+  } catch (dbErr) {
+    try {
+      await deleteStoredObject(targetRef, { tenantId });
+    } catch {
+      logOrphanedStorageObject(targetRef, tenantId, 'logo_db_write_rollback_cleanup_failed');
+    }
+    throw dbErr;
+  }
+
+  if (existing?.logo_storage_path && existing.logo_storage_path !== targetRef) {
+    try {
+      await deleteStoredObject(existing.logo_storage_path, { tenantId });
+    } catch {
+      logOrphanedStorageObject(existing.logo_storage_path, tenantId, 'previous_logo_cleanup_failed');
+    }
   }
 
   return getTenantBranding(tenantId);
@@ -527,13 +538,16 @@ export async function removeTenantLogo(tenantId: number): Promise<TenantBranding
   );
 
   if (existing) {
+    if (existing.logo_storage_path) {
+      // Delete stored object before clearing DB reference so storage errors are not silently masked as success
+      await deleteStoredObject(existing.logo_storage_path, { tenantId });
+    }
     await execute(
       `UPDATE tenant_branding
        SET logo_url = NULL, logo_storage_path = NULL, logo_content_type = NULL, logo_file_name = NULL
        WHERE tenant_id = ?`,
       [tenantId]
     );
-    await safeUnlink(existing.logo_storage_path);
   }
 
   return getTenantBranding(tenantId);
@@ -549,7 +563,9 @@ export async function resetTenantBranding(
   );
 
   if (existing) {
-    await safeUnlink(existing.logo_storage_path);
+    if (existing.logo_storage_path) {
+      await deleteStoredObject(existing.logo_storage_path, { tenantId });
+    }
     await execute(
       `UPDATE tenant_branding
        SET brand_name = ?,
@@ -620,7 +636,7 @@ export async function loadTenantLogoFile(
     throw ApiError.notFound('Logo not found');
   }
 
-  const bytes = await getStoredObject(row.logo_storage_path);
+  const bytes = await getStoredObject(row.logo_storage_path, { tenantId });
   if (!bytes) {
     throw ApiError.notFound('Stored logo file is missing');
   }

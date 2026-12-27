@@ -56,12 +56,14 @@ const changePasswordSchema = z.object({
     .max(128, 'New password must be between 8 and 128 characters'),
 });
 
-function extractClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
-  }
-  return req.ip || req.socket.remoteAddress || 'unknown';
+/**
+ * Extracts the client IP strictly from Express's `req.ip`, which already respects
+ * the configured `trust proxy` boundary (preventing X-Forwarded-For spoofing).
+ */
+export function extractClientIp(req: Request): string {
+  const raw = (req.ip || req.socket?.remoteAddress || '').trim();
+  if (!raw) return 'unknown';
+  return raw.startsWith('::ffff:') ? raw.slice(7) : raw;
 }
 
 function toOwnerDto(owner: OwnerRecord, branding?: TenantBrandingDto) {
@@ -292,6 +294,11 @@ export async function logout(req: Request, res: Response) {
   await new Promise<void>((resolve) => {
     req.session.destroy(() => resolve());
   });
-  res.clearCookie('PG_CRM_SESSION', { path: '/' });
+  res.clearCookie(env.sessionCookieName, {
+    httpOnly: true,
+    secure: env.cookieSecure,
+    sameSite: env.cookieSameSite,
+    path: '/',
+  });
   res.json({ message: 'Logged out successfully' });
 }

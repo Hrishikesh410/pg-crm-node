@@ -24,14 +24,16 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   }
 
   if (err instanceof multer.MulterError) {
-    const message =
-      err.code === 'LIMIT_FILE_SIZE'
-        ? 'File is too large. Maximum allowed size is 5 MB.'
-        : `File upload error: ${err.message}`;
-    res.status(400).json({
+    const isTooLarge = err.code === 'LIMIT_FILE_SIZE';
+    const status = isTooLarge ? 413 : 400;
+    const code = isTooLarge ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST';
+    const message = isTooLarge
+      ? 'File is too large. Maximum allowed size is 5 MB.'
+      : `File upload error: ${err.message}`;
+    res.status(status).json({
       timestamp: new Date().toISOString(),
-      status: 400,
-      code: 'BAD_REQUEST',
+      status,
+      code,
       message,
     });
     return;

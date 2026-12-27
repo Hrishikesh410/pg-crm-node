@@ -1,10 +1,11 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import { env, type AppEnv } from './config/env.js';
 import {
   createCorsMiddleware,
+  createCsrfMiddleware,
   createSecurityHeadersMiddleware,
   createSessionMiddleware,
-  csrfMiddleware,
   requireAuth,
 } from './middleware/security.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -24,19 +25,21 @@ import { reportRouter } from './routes/reportRoutes.js';
 import { simpleOpsRouter } from './routes/simpleOpsRoutes.js';
 import { brandingRouter } from './routes/brandingRoutes.js';
 
-export function createApp() {
+export function createApp(config: AppEnv = env) {
   const app = express();
 
-  // Trust reverse proxy headers (Nginx / Caddy / AWS ALB) for secure cookies & X-Forwarded-For
-  app.set('trust proxy', 1);
+  // Trust only the configured reverse-proxy hop count (production default: 1 for Nginx boundary;
+  // local dev default: false so direct requests cannot spoof X-Forwarded-For).
+  app.set('trust proxy', config.trustProxy);
+  app.locals.demoAccountEmail = config.demoAccountEmail;
 
   app.use(createSecurityHeadersMiddleware());
-  app.use(createCorsMiddleware());
+  app.use(createCorsMiddleware(config));
   app.use(cookieParser());
   app.use(express.json({ limit: '8mb' }));
   app.use(express.urlencoded({ extended: true, limit: '8mb' }));
-  app.use(createSessionMiddleware());
-  app.use(csrfMiddleware);
+  app.use(createSessionMiddleware(config));
+  app.use(createCsrfMiddleware(config));
 
   // Public + auth endpoints (/api/health, /api/auth/*)
   app.use('/api', authRouter);

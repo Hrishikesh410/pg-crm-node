@@ -54,7 +54,7 @@ export async function record(req: Request, res: Response) {
   for (const alloc of body.allocations) {
     await assertInvoiceOwnedByTenant(tenantId, alloc.invoiceId);
   }
-  res.json(await paymentService.recordPayment(body));
+  res.json(await paymentService.recordPayment(tenantId, body));
 }
 
 export async function reverse(req: Request, res: Response) {

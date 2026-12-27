@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { env } from '../config/env.js';
+import { env, type AppEnv } from '../config/env.js';
 import { execute, queryOne, withTransaction, type DbClient } from './pool.js';
 import { currentYearMonth, minusMonths, yearMonthStart, addDays } from '../utils/date.js';
 import { addMoney, subMoney, scaleMoney } from '../utils/money.js';
@@ -18,34 +18,34 @@ import {
   TicketStatus,
 } from '../models/enums.js';
 
-export async function seedDatabase(): Promise<void> {
-  if (!env.seedEnabled) return;
+export async function seedDatabase(config: AppEnv = env): Promise<void> {
+  if (!config.seedEnabled) return;
 
   await withTransaction(async (conn) => {
     const countRow = await queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM owners', [], conn);
     if (Number(countRow?.cnt ?? 0) > 0) {
       const existing = await queryOne<{ id: number; name: string }>(
         'SELECT id, name FROM owners WHERE LOWER(email) = LOWER(?)',
-        [env.ownerEmail],
+        [config.ownerEmail],
         conn
       );
-      if (existing && env.ownerName.trim() && env.ownerName !== existing.name) {
-        await execute('UPDATE owners SET name = ? WHERE id = ?', [env.ownerName, existing.id], conn);
+      if (existing && config.ownerName.trim() && config.ownerName !== existing.name) {
+        await execute('UPDATE owners SET name = ? WHERE id = ?', [config.ownerName, existing.id], conn);
       }
       return;
     }
 
-    const passwordHash = await bcrypt.hash(env.ownerPassword, 10);
+    const passwordHash = await bcrypt.hash(config.ownerPassword, 10);
     const ownerRes = await execute(
       'INSERT INTO owners (name, email, password_hash, phone, active, role) VALUES (?, ?, ?, ?, TRUE, ?)',
-      [env.ownerName, env.ownerEmail.toLowerCase(), passwordHash, '+91 98450 11223', 'ADMIN'],
+      [config.ownerName, config.ownerEmail.toLowerCase(), passwordHash, '+91 98450 11223', 'ADMIN'],
       conn
     );
     const ownerId = ownerRes.insertId;
     await execute('UPDATE owners SET tenant_id = ? WHERE id = ?', [ownerId, ownerId], conn);
-    console.log(`[Seed] Created default owner: ${env.ownerEmail.toLowerCase()}`);
+    console.log(`[Seed] Created default owner: ${config.ownerEmail.toLowerCase()}`);
 
-    if (!env.seedSampleData) return;
+    if (!config.seedSampleData) return;
 
     const p1 = await createProperty(conn, ownerId, 'Koramangala Heights', '4th Block, 80 Feet Road, Koramangala', 'Bengaluru', 'Karnataka', '560034', 'CO_LIVING', '+91 98450 22334');
     const p2 = await createProperty(conn, ownerId, 'Indiranagar Residency', '12th Main, HAL 2nd Stage, Indiranagar', 'Bengaluru', 'Karnataka', '560038', 'PG', '+91 98450 33445');

@@ -1,0 +1,14 @@
+.git
+.gitignore
+node_modules
+server/dist
+client/dist
+server/uploads
+uploads
+.env
+.env.*
+*.log
+coverage
+server/src/**/*.test.ts
+client/src/**/*.test.ts
+client/src/**/*.test.tsx

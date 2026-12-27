@@ -35,6 +35,10 @@ export class ApiError extends Error {
     return new ApiError(429, 'TOO_MANY_REQUESTS', message);
   }
 
+  static payloadTooLarge(message: string): ApiError {
+    return new ApiError(413, 'PAYLOAD_TOO_LARGE', message);
+  }
+
   static validation(errors: Record<string, string>): ApiError {
     return new ApiError(400, 'VALIDATION_ERROR', 'Validation failed', errors);
   }

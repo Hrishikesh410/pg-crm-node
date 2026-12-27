@@ -4,7 +4,7 @@ import session from 'express-session';
 import MySQLStoreFactory from 'express-mysql-session';
 import cors from 'cors';
 import helmet from 'helmet';
-import { env } from '../config/env.js';
+import { env, type AppEnv } from '../config/env.js';
 import { getPool, queryOne } from '../db/pool.js';
 import { ApiError } from '../utils/apiError.js';
 
@@ -38,11 +38,11 @@ declare global {
   }
 }
 
-export function createCorsMiddleware() {
+export function createCorsMiddleware(config: AppEnv = env) {
   return cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true);
-      if (env.corsAllowedOrigins.includes(origin)) {
+      if (config.corsAllowedOrigins.includes(origin)) {
         return callback(null, true);
       }
       return callback(null, false);
@@ -67,17 +67,17 @@ export function createSecurityHeadersMiddleware() {
   };
 }
 
-export function createSessionMiddleware() {
+export function createSessionMiddleware(config: AppEnv = env) {
   let store: session.Store | undefined;
 
   // Use persistent MySQL session store outside of unit tests so Railway sleep/redeploy never wipes logins
-  if (!env.isTest) {
+  if (!config.isTest) {
     const MySQLStore = MySQLStoreFactory(session);
     store = new MySQLStore(
       {
         clearExpired: true,
         checkExpirationInterval: 15 * 60 * 1000,
-        expiration: env.sessionMaxAgeMs,
+        expiration: config.sessionMaxAgeMs,
         createDatabaseTable: true,
         schema: {
           tableName: 'user_sessions',
@@ -93,17 +93,17 @@ export function createSessionMiddleware() {
   }
 
   return session({
-    name: env.sessionCookieName,
-    secret: env.sessionSecret,
+    name: config.sessionCookieName,
+    secret: config.sessionSecret,
     store,
     resave: false,
     saveUninitialized: false,
     proxy: true,
     cookie: {
       httpOnly: true,
-      secure: env.cookieSecure,
-      sameSite: env.cookieSameSite,
-      maxAge: env.sessionMaxAgeMs,
+      secure: config.cookieSecure,
+      sameSite: config.cookieSameSite,
+      maxAge: config.sessionMaxAgeMs,
       path: '/',
     },
   });
@@ -119,38 +119,42 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
  * - For mutating methods (POST, PUT, PATCH, DELETE), validates `X-XSRF-TOKEN` header
  *   matches the `XSRF-TOKEN` cookie, except for `/api/auth/login` (matching Spring config).
  */
-export function csrfMiddleware(req: Request, res: Response, next: NextFunction): void {
-  let cookieToken = req.cookies?.[CSRF_COOKIE_NAME] as string | undefined;
-  if (!cookieToken || cookieToken.length < 16) {
-    cookieToken = crypto.randomBytes(32).toString('hex');
-    res.cookie(CSRF_COOKIE_NAME, cookieToken, {
-      httpOnly: false,
-      secure: env.cookieSecure,
-      sameSite: env.cookieSameSite,
-      path: '/',
-    });
-  }
-  req.csrfTokenValue = cookieToken;
+export function createCsrfMiddleware(config: AppEnv = env) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    let cookieToken = req.cookies?.[CSRF_COOKIE_NAME] as string | undefined;
+    if (!cookieToken || cookieToken.length < 16) {
+      cookieToken = crypto.randomBytes(32).toString('hex');
+      res.cookie(CSRF_COOKIE_NAME, cookieToken, {
+        httpOnly: false,
+        secure: config.cookieSecure,
+        sameSite: config.cookieSameSite,
+        path: '/',
+      });
+    }
+    req.csrfTokenValue = cookieToken;
 
-  if (SAFE_METHODS.has(req.method) || req.path === '/api/auth/login') {
-    return next();
-  }
+    if (SAFE_METHODS.has(req.method) || req.path === '/api/auth/login') {
+      return next();
+    }
 
-  const headerToken = req.headers[CSRF_HEADER_NAME];
-  const headerStr = Array.isArray(headerToken) ? headerToken[0] : headerToken;
+    const headerToken = req.headers[CSRF_HEADER_NAME];
+    const headerStr = Array.isArray(headerToken) ? headerToken[0] : headerToken;
 
-  if (!headerStr || headerStr !== cookieToken) {
-    res.status(403).json({
-      timestamp: new Date().toISOString(),
-      status: 403,
-      code: 'FORBIDDEN',
-      message: 'Invalid or missing CSRF token.',
-    });
-    return;
-  }
+    if (!headerStr || headerStr !== cookieToken) {
+      res.status(403).json({
+        timestamp: new Date().toISOString(),
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'Invalid or missing CSRF token.',
+      });
+      return;
+    }
 
-  next();
+    next();
+  };
 }
+
+export const csrfMiddleware = createCsrfMiddleware();
 
 export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
   try {
@@ -208,7 +212,11 @@ export function isDemoUser(owner: Pick<OwnerRecord, 'email'>, demoEmail = env.de
 export function blockDemoUser(actionDescription: string) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const owner = getOwner(req);
-    if (isDemoUser(owner)) {
+    const demoEmail =
+      typeof req.app?.locals?.demoAccountEmail === 'string'
+        ? req.app.locals.demoAccountEmail
+        : env.demoAccountEmail;
+    if (isDemoUser(owner, demoEmail)) {
       return next(
         ApiError.forbidden(
           `${actionDescription} is disabled on the shared portfolio demo account.`

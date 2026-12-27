@@ -74,8 +74,9 @@ export async function downloadDocument(req: Request, res: Response) {
   const docId = parseRequiredInt(req.params.docId, 'docId');
   const file = await documentService.loadDocumentFile(tenantId, docId);
   const safeName = sanitizeContentDispositionFileName(file.fileName);
-  res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
   res.setHeader('Content-Type', file.contentType);
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.send(file.bytes);
 }
